@@ -1948,14 +1948,21 @@ public class PlayerActivity extends Activity {
             card.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override
                 public void onFocusChange(View v, boolean hasFocus) {
-                    if (hasFocus) {
-                        v.animate().scaleX(1.07f).scaleY(1.07f).setDuration(170).start();
-                        if (playerEpisodeShelfScroll != null) {
-                            int targetX = Math.max(0, v.getLeft() - (playerEpisodeShelfScroll.getWidth() - v.getWidth()) / 2);
-                            playerEpisodeShelfScroll.smoothScrollTo(targetX, 0);
-                        }
-                    } else {
-                        v.animate().scaleX(1.0f).scaleY(1.0f).setDuration(170).start();
+                    v.animate().cancel();
+                    View sheen = v.findViewById(R.id.posterFocusSheen);
+                    long dur = hasFocus ? 220L : 170L;
+                    android.view.animation.PathInterpolator interp = new android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f);
+                    v.animate().scaleX(hasFocus ? 1.08f : 1.0f).scaleY(hasFocus ? 1.08f : 1.0f)
+                        .translationZ(hasFocus ? (6f * density) : 0f)
+                        .setDuration(dur).setInterpolator(interp).start();
+                    if (sheen != null) {
+                        sheen.animate().cancel();
+                        sheen.animate().alpha(hasFocus ? 1f : 0f).setDuration(dur).setInterpolator(interp).start();
+                    }
+                    if (hasFocus && playerEpisodeShelfScroll != null) {
+                        int targetX = Math.max(0, v.getLeft() - (playerEpisodeShelfScroll.getWidth() - v.getWidth()) / 2);
+                        android.animation.ObjectAnimator.ofInt(playerEpisodeShelfScroll, "scrollX", playerEpisodeShelfScroll.getScrollX(), targetX)
+                            .setDuration(220).start();
                     }
                 }
             });

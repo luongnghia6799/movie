@@ -1026,9 +1026,25 @@ public class MainActivity extends Activity {
             @Override
             public void onFocusChange(final View v, boolean hasFocus) {
                 applyScale(v, hasFocus);
-                TextView titleTv = v.findViewById(R.id.movieTitle);
+                final TextView titleTv = v.findViewById(R.id.movieTitle);
                 if (titleTv != null) {
-                    titleTv.setSelected(hasFocus);
+                    if (pendingMarqueeRunnable != null) {
+                        marqueeHandler.removeCallbacks(pendingMarqueeRunnable);
+                        pendingMarqueeRunnable = null;
+                    }
+                    if (!hasFocus) {
+                        titleTv.setSelected(false);
+                    } else {
+                        pendingMarqueeRunnable = new Runnable() {
+                            @Override
+                            public void run() {
+                                if (v.isFocused()) {
+                                    titleTv.setSelected(true);
+                                }
+                            }
+                        };
+                        marqueeHandler.postDelayed(pendingMarqueeRunnable, 380);
+                    }
                 }
 
                 if (v instanceof TextView) {
@@ -1050,76 +1066,123 @@ public class MainActivity extends Activity {
                     if (backdropUrl != null && !backdropUrl.isEmpty()) {
                         updateDynamicBackdrop(backdropUrl, movieName, movieDesc);
                     }
-                    v.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            try {
-                                ScrollView activeScrollView = null;
-                                if (homeScrollView != null && homeScrollView.getVisibility() == View.VISIBLE) {
-                                    activeScrollView = homeScrollView;
-                                } else if (discoverLayout != null && discoverLayout.getVisibility() == View.VISIBLE) {
-                                    activeScrollView = discoverLayout;
-                                } else if (searchLayout != null && searchLayout.getVisibility() == View.VISIBLE) {
-                                    activeScrollView = searchLayout;
-                                } else if (favoritesLayout != null && favoritesLayout.getVisibility() == View.VISIBLE) {
-                                    activeScrollView = favoritesLayout;
-                                } else if (historyLayout != null && historyLayout.getVisibility() == View.VISIBLE) {
-                                    activeScrollView = historyLayout;
-                                } else if (seeAllLayout != null && seeAllLayout.getVisibility() == View.VISIBLE) {
-                                    activeScrollView = seeAllLayout;
-                                }
-
-                                if (activeScrollView != null) {
-                                    int[] viewLocation = new int[2];
-                                    v.getLocationOnScreen(viewLocation);
-                                    
-                                    int[] scrollLocation = new int[2];
-                                    activeScrollView.getLocationOnScreen(scrollLocation);
-                                    
-                                    float density = getResources().getDisplayMetrics().density;
-                                    int relativeTop = viewLocation[1] - scrollLocation[1];
-                                    int offset = (int) (96 * density);
-                                    int deltaY = relativeTop - offset;
-
-                                    // Skip micro-scroll jitter when moving horizontally within the same row
-                                    if (Math.abs(deltaY) > (int) (24 * density)) {
-                                        int targetScrollY = Math.max(0, activeScrollView.getScrollY() + deltaY);
-                                        if (activeVerticalScrollAnim != null) {
-                                            activeVerticalScrollAnim.cancel();
-                                        }
-                                        activeVerticalScrollAnim = android.animation.ObjectAnimator.ofInt(
-                                                activeScrollView, "scrollY", activeScrollView.getScrollY(), targetScrollY
-                                        );
-                                        activeVerticalScrollAnim.setDuration(180);
-                                        activeVerticalScrollAnim.setInterpolator(FOCUS_INTERPOLATOR);
-                                        activeVerticalScrollAnim.start();
-                                    }
-                                }
-                            } catch (Exception e) {
-                                e.printStackTrace();
-                            }
-                        }
-                    });
+                    smoothScrollFocusedViewIntoPlace(v);
                 }
             }
         });
     }
 
     private static final android.view.animation.Interpolator FOCUS_INTERPOLATOR =
-            new android.view.animation.DecelerateInterpolator(1.6f);
+            new android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f);
+    private static final android.view.animation.Interpolator SCROLL_INTERPOLATOR =
+            new android.view.animation.PathInterpolator(0.2f, 0.0f, 0.0f, 1.0f);
     private android.animation.ObjectAnimator activeVerticalScrollAnim = null;
+    private android.animation.ObjectAnimator activeHorizontalScrollAnim = null;
+    private final android.os.Handler marqueeHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable pendingMarqueeRunnable = null;
+
+    private void smoothScrollFocusedViewIntoPlace(final View v) {
+        if (v == null) return;
+        try {
+            final float density = getResources().getDisplayMetrics().density;
+
+            // 1. Smooth horizontal glide inside parent HorizontalScrollView (Google TV style)
+            android.view.ViewParent parent = v.getParent();
+            android.widget.HorizontalScrollView parentHScroll = null;
+            while (parent != null) {
+                if (parent instanceof android.widget.HorizontalScrollView) {
+                    parentHScroll = (android.widget.HorizontalScrollView) parent;
+                    break;
+                }
+                parent = parent.getParent();
+            }
+            if (parentHScroll != null && parentHScroll.getChildCount() > 0) {
+                android.graphics.Rect hRect = new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight());
+                parentHScroll.offsetDescendantRectToMyCoords(v, hRect);
+                int currentX = parentHScroll.getScrollX();
+                int viewportW = parentHScroll.getWidth();
+                int leadMargin = (int) (36 * density);
+                int maxScrollX = Math.max(0, parentHScroll.getChildAt(0).getWidth() - viewportW);
+                int targetX = Math.max(0, Math.min(hRect.left - leadMargin, maxScrollX));
+                if (Math.abs(targetX - currentX) > (int) (8 * density)) {
+                    if (activeHorizontalScrollAnim != null) {
+                        activeHorizontalScrollAnim.cancel();
+                    }
+                    activeHorizontalScrollAnim = android.animation.ObjectAnimator.ofInt(
+                            parentHScroll, "scrollX", currentX, targetX
+                    );
+                    activeHorizontalScrollAnim.setDuration(220);
+                    activeHorizontalScrollAnim.setInterpolator(SCROLL_INTERPOLATOR);
+                    activeHorizontalScrollAnim.start();
+                }
+            }
+
+            // 2. Smooth vertical glide inside active ScrollView using unscaled layout coordinates
+            ScrollView activeScrollView = null;
+            if (homeScrollView != null && homeScrollView.getVisibility() == View.VISIBLE) {
+                activeScrollView = homeScrollView;
+            } else if (discoverLayout != null && discoverLayout.getVisibility() == View.VISIBLE) {
+                activeScrollView = discoverLayout;
+            } else if (searchLayout != null && searchLayout.getVisibility() == View.VISIBLE) {
+                activeScrollView = searchLayout;
+            } else if (favoritesLayout != null && favoritesLayout.getVisibility() == View.VISIBLE) {
+                activeScrollView = favoritesLayout;
+            } else if (historyLayout != null && historyLayout.getVisibility() == View.VISIBLE) {
+                activeScrollView = historyLayout;
+            } else if (seeAllLayout != null && seeAllLayout.getVisibility() == View.VISIBLE) {
+                activeScrollView = seeAllLayout;
+            }
+
+            if (activeScrollView != null && activeScrollView.getChildCount() > 0) {
+                android.graphics.Rect vRect = new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight());
+                activeScrollView.offsetDescendantRectToMyCoords(v, vRect);
+                int currentY = activeScrollView.getScrollY();
+                int offset = (int) (96 * density);
+                int maxScrollY = Math.max(0, activeScrollView.getChildAt(0).getHeight() - activeScrollView.getHeight());
+                int targetY = Math.max(0, Math.min(vRect.top - offset, maxScrollY));
+                if (Math.abs(targetY - currentY) > (int) (24 * density)) {
+                    if (activeVerticalScrollAnim != null) {
+                        activeVerticalScrollAnim.cancel();
+                    }
+                    activeVerticalScrollAnim = android.animation.ObjectAnimator.ofInt(
+                            activeScrollView, "scrollY", currentY, targetY
+                    );
+                    activeVerticalScrollAnim.setDuration(240);
+                    activeVerticalScrollAnim.setInterpolator(SCROLL_INTERPOLATOR);
+                    activeVerticalScrollAnim.start();
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
 
     private void applyScale(final View v, boolean hasFocus) {
         if (v == null) return;
         v.animate().cancel();
-        float targetScale = hasFocus ? 1.06f : 1.0f;
+        View sheen = v.findViewById(R.id.posterFocusSheen);
+        boolean isPosterCard = (sheen != null);
+        float targetScale = hasFocus ? (isPosterCard ? 1.08f : 1.05f) : 1.0f;
+        float targetZ = (hasFocus && isPosterCard) ? (6f * getResources().getDisplayMetrics().density) : 0f;
+        long duration = hasFocus ? 220L : 170L;
+
+        // Direct RenderNode transform without .withLayer() avoids GPU FBO allocation stutter
         v.animate()
             .scaleX(targetScale)
             .scaleY(targetScale)
-            .setDuration(130)
+            .translationZ(targetZ)
+            .setDuration(duration)
             .setInterpolator(FOCUS_INTERPOLATOR)
-            .withLayer()
             .start();
+
+        if (sheen != null) {
+            sheen.animate().cancel();
+            sheen.animate()
+                .alpha(hasFocus ? 1f : 0f)
+                .setDuration(duration)
+                .setInterpolator(FOCUS_INTERPOLATOR)
+                .start();
+        }
     }
 
     private ArrayList<JSONObject> jsonArrayToArrayList(JSONArray jsonArray) {
@@ -3202,7 +3265,7 @@ public class MainActivity extends Activity {
                 @Override
                 public void onFocusChange(View v, boolean hasFocus) {
                     v.animate().cancel();
-                    v.animate().scaleX(hasFocus ? 1.05f : 1.0f).scaleY(hasFocus ? 1.05f : 1.0f).setDuration(130).setInterpolator(FOCUS_INTERPOLATOR).withLayer().start();
+                    v.animate().scaleX(hasFocus ? 1.05f : 1.0f).scaleY(hasFocus ? 1.05f : 1.0f).setDuration(hasFocus ? 200 : 160).setInterpolator(FOCUS_INTERPOLATOR).start();
                     tab.setTextColor(hasFocus ? 0xffffffff : (tab.isSelected() ? 0xff00f076 : 0xff4b5563));
                 }
             });

@@ -14,7 +14,6 @@
         android:layout_height="196dp"
         android:background="@drawable/movie_card_background"
         android:padding="0dp"
-        android:duplicateParentState="true"
         android:clipToOutline="true"
         android:clipChildren="true"
         android:clipToPadding="true">
@@ -26,12 +25,13 @@
             android:scaleType="centerCrop"
             android:background="#141923" />
 
-        <!-- Borderless Frosted Glass Sheen Overlay on Focus -->
+        <!-- Borderless Frosted Glass Sheen Overlay (GPU alpha-animated on focus) -->
         <View
+            android:id="@+id/posterFocusSheen"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:duplicateParentState="true"
-            android:background="@drawable/bg_poster_focus_glass" />
+            android:alpha="0"
+            android:background="@drawable/bg_poster_focus_sheen" />
 
         <!-- Smooth Bottom Gradient Overlay -->
         <View
@@ -75,7 +75,6 @@
                 android:marqueeRepeatLimit="marquee_forever"
                 android:scrollHorizontally="true"
                 android:focusable="false"
-                android:duplicateParentState="true"
                 android:gravity="start|center_vertical" />
         </LinearLayout>
     </RelativeLayout>

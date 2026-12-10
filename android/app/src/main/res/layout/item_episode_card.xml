@@ -14,7 +14,6 @@
         android:layout_height="112dp"
         android:background="@drawable/movie_card_background"
         android:padding="0dp"
-        android:duplicateParentState="true"
         android:clipToOutline="true"
         android:clipChildren="true"
         android:clipToPadding="true">
@@ -27,12 +26,13 @@
             android:scaleType="centerCrop"
             android:background="#141923" />
 
-        <!-- Borderless Frosted Glass Focus Sheen -->
+        <!-- Borderless Frosted Glass Focus Sheen (GPU alpha-animated on focus) -->
         <View
+            android:id="@+id/posterFocusSheen"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:duplicateParentState="true"
-            android:background="@drawable/bg_poster_focus_glass" />
+            android:alpha="0"
+            android:background="@drawable/bg_poster_focus_sheen" />
 
         <!-- Bottom Gradient Scrim for Crisp Typography -->
         <View

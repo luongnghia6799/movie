@@ -265,19 +265,33 @@ public class DetailActivity extends Activity {
     }
 
     private static final android.view.animation.Interpolator FOCUS_INTERPOLATOR =
-            new android.view.animation.DecelerateInterpolator(1.6f);
+            new android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f);
+    private static final android.view.animation.Interpolator SCROLL_INTERPOLATOR =
+            new android.view.animation.PathInterpolator(0.2f, 0.0f, 0.0f, 1.0f);
+    private android.animation.ObjectAnimator activeRelatedScrollAnim = null;
 
     private void setupFocusScale(final View view) {
         view.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
                 v.animate().cancel();
-                float targetScale = hasFocus ? 1.05f : 1.0f;
+                View sheen = v.findViewById(R.id.posterFocusSheen);
+                boolean isCard = (sheen != null);
+                float targetScale = hasFocus ? (isCard ? 1.07f : 1.05f) : 1.0f;
+                float targetZ = (hasFocus && isCard) ? (6f * getResources().getDisplayMetrics().density) : 0f;
+                long duration = hasFocus ? 220L : 170L;
                 v.animate().scaleX(targetScale).scaleY(targetScale)
-                    .setDuration(130)
+                    .translationZ(targetZ)
+                    .setDuration(duration)
                     .setInterpolator(FOCUS_INTERPOLATOR)
-                    .withLayer()
                     .start();
+                if (sheen != null) {
+                    sheen.animate().cancel();
+                    sheen.animate().alpha(hasFocus ? 1f : 0f)
+                        .setDuration(duration)
+                        .setInterpolator(FOCUS_INTERPOLATOR)
+                        .start();
+                }
                 if (hasFocus) {
                     if (v == btnFavorite || v == btnResume) {
                         if (detailScrollView != null) {
@@ -2066,24 +2080,38 @@ public class DetailActivity extends Activity {
                         titleTv.setSelected(hasFocus);
                     }
                     v.animate().cancel();
+                    View sheen = v.findViewById(R.id.posterFocusSheen);
+                    long duration = hasFocus ? 220L : 170L;
+                    float targetScale = hasFocus ? 1.08f : 1.0f;
+                    float targetZ = hasFocus ? (6f * getResources().getDisplayMetrics().density) : 0f;
+                    v.animate().scaleX(targetScale).scaleY(targetScale).translationZ(targetZ)
+                        .setDuration(duration).setInterpolator(FOCUS_INTERPOLATOR).start();
+                    if (sheen != null) {
+                        sheen.animate().cancel();
+                        sheen.animate().alpha(hasFocus ? 1f : 0f)
+                            .setDuration(duration).setInterpolator(FOCUS_INTERPOLATOR).start();
+                    }
                     if (hasFocus) {
-                        v.animate().scaleX(1.06f).scaleY(1.06f).setDuration(130).setInterpolator(FOCUS_INTERPOLATOR).withLayer().start();
                         scrollToView(v);
-                        if (relatedScrollView != null) {
+                        if (relatedScrollView != null && relatedScrollView.getChildCount() > 0) {
                             try {
-                                int[] viewLoc = new int[2];
-                                v.getLocationOnScreen(viewLoc);
-                                int[] scrollLoc = new int[2];
-                                relatedScrollView.getLocationOnScreen(scrollLoc);
-                                int relativeLeft = viewLoc[0] - scrollLoc[0];
-                                int offset = (int) (40 * getResources().getDisplayMetrics().density);
-                                relatedScrollView.smoothScrollBy(relativeLeft - offset, 0);
+                                android.graphics.Rect hRect = new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight());
+                                relatedScrollView.offsetDescendantRectToMyCoords(v, hRect);
+                                int currentX = relatedScrollView.getScrollX();
+                                int leadMargin = (int) (36 * getResources().getDisplayMetrics().density);
+                                int maxScrollX = Math.max(0, relatedScrollView.getChildAt(0).getWidth() - relatedScrollView.getWidth());
+                                int targetX = Math.max(0, Math.min(hRect.left - leadMargin, maxScrollX));
+                                if (Math.abs(targetX - currentX) > (int) (8 * getResources().getDisplayMetrics().density)) {
+                                    if (activeRelatedScrollAnim != null) activeRelatedScrollAnim.cancel();
+                                    activeRelatedScrollAnim = android.animation.ObjectAnimator.ofInt(relatedScrollView, "scrollX", currentX, targetX);
+                                    activeRelatedScrollAnim.setDuration(220);
+                                    activeRelatedScrollAnim.setInterpolator(SCROLL_INTERPOLATOR);
+                                    activeRelatedScrollAnim.start();
+                                }
                             } catch (Exception e) {
                                 e.printStackTrace();
                             }
                         }
-                    } else {
-                        v.animate().scaleX(1.0f).scaleY(1.0f).setDuration(130).setInterpolator(FOCUS_INTERPOLATOR).withLayer().start();
                     }
                 }
             });
@@ -2444,7 +2472,7 @@ public class DetailActivity extends Activity {
                     public void onFocusChange(View v, boolean hasFocus) {
                         v.animate().cancel();
                         float s = hasFocus ? 1.05f : 1.0f;
-                        v.animate().scaleX(s).scaleY(s).setDuration(130).setInterpolator(FOCUS_INTERPOLATOR).withLayer().start();
+                        v.animate().scaleX(s).scaleY(s).setDuration(hasFocus ? 200 : 160).setInterpolator(FOCUS_INTERPOLATOR).start();
                         if (hasFocus) {
                             if (!usePreviewCards) text.setTextColor(0xff111318);
                             scrollToView(v);
