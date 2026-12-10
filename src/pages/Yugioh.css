@@ -1,0 +1,1268 @@
+/* ==========================================================================
+   YU-GI-OH! AUTHENTIC DUEL MONSTERS & TRADING CARD GAME (TCG) DESIGN SYSTEM
+   ========================================================================== */
+
+/* Google Fonts Import for Ancient/Card Style feel */
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=Oswald:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --ygo-gold: #fbbf24;
+  --ygo-gold-dark: #b45309;
+  --ygo-gold-glow: rgba(251, 191, 36, 0.45);
+  --ygo-card-border: #92400e;
+  --ygo-card-bg: #451a03;
+  --ygo-card-frame: #b45309;
+  --ygo-spell-green: #059669;
+  --ygo-trap-pink: #be185d;
+  --ygo-dark-magician: #7c3aed;
+  --ygo-blue-eyes: #0284c7;
+  --ygo-arena-bg: #07090e;
+}
+
+/* Base Wrapper */
+.yugioh-page-wrapper {
+  position: relative;
+  min-height: 100vh;
+  padding: 1.5rem 2.5rem 6rem 2.5rem;
+  max-width: 1440px;
+  margin: 0 auto;
+  color: #f3f4f6;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  overflow-x: hidden;
+}
+
+@media (max-width: 768px) {
+  .yugioh-page-wrapper {
+    padding: 1rem 1rem 5rem 1rem;
+  }
+}
+
+/* Duel Field Grid Background Lines */
+.yugioh-field-lines {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background-image: 
+    linear-gradient(to right, rgba(245, 158, 11, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(245, 158, 11, 0.04) 1px, transparent 1px);
+  background-size: 60px 60px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Rotating Magic Summoning Circle Background */
+.yugioh-magic-circle-bg {
+  position: fixed;
+  top: 15%;
+  right: -10%;
+  width: 700px;
+  height: 700px;
+  border-radius: 50%;
+  border: 2px dashed rgba(251, 191, 36, 0.12);
+  box-shadow: 0 0 100px rgba(124, 58, 237, 0.12);
+  pointer-events: none;
+  z-index: 0;
+  animation: rotateCircle 120s linear infinite;
+}
+
+.yugioh-magic-circle-bg::before {
+  content: '';
+  position: absolute;
+  top: 50px;
+  left: 50px;
+  right: 50px;
+  bottom: 50px;
+  border-radius: 50%;
+  border: 1px solid rgba(251, 191, 36, 0.08);
+}
+
+@keyframes rotateCircle {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Loading State */
+.yugioh-page-wrapper.loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 70vh;
+  text-align: center;
+}
+
+.pulsing-eye {
+  animation: pulseEye 2s ease-in-out infinite;
+  filter: drop-shadow(0 0 20px rgba(251, 191, 36, 0.6));
+}
+
+@keyframes pulseEye {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 15px rgba(251, 191, 36, 0.4)); }
+  50% { transform: scale(1.12); filter: drop-shadow(0 0 35px rgba(251, 191, 36, 0.8)); }
+}
+
+.loading-title {
+  font-family: 'Cinzel', serif;
+  font-size: 2rem;
+  font-weight: 900;
+  color: #fbbf24;
+  letter-spacing: 2px;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  text-shadow: 0 0 20px rgba(251, 191, 36, 0.5);
+}
+
+.loading-subtitle {
+  color: #d1d5db;
+  font-size: 0.95rem;
+}
+
+/* --------------------------------------------------------------------------
+   DUEL TOPBAR NAVIGATION
+   -------------------------------------------------------------------------- */
+.yugioh-duel-topbar {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.5rem;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.duel-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.15rem;
+  background: linear-gradient(135deg, rgba(26, 20, 15, 0.8), rgba(40, 30, 20, 0.8));
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  border-radius: 8px;
+  color: #fbbf24;
+  font-family: 'Oswald', sans-serif;
+  font-size: 0.9rem;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+}
+
+.duel-nav-btn:hover {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.25), rgba(180, 83, 9, 0.35));
+  border-color: #fbbf24;
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.35);
+  transform: translateX(-2px);
+}
+
+.duel-breadcrumb-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.9rem;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
+.duel-breadcrumb-tag .gold-text {
+  font-family: 'Cinzel', serif;
+  font-weight: 800;
+  color: #fbbf24;
+  letter-spacing: 0.5px;
+}
+
+.duel-breadcrumb-tag .divider {
+  color: #6b7280;
+}
+
+.duel-breadcrumb-tag .saga-text {
+  color: #c4b5fd;
+  font-weight: 600;
+}
+
+.duel-breadcrumb-tag .active-card-text {
+  color: #38bdf8;
+  font-weight: 700;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.duel-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1rem;
+  background: rgba(17, 24, 39, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  color: #e5e7eb;
+  font-family: 'Oswald', sans-serif;
+  font-size: 0.85rem;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.duel-action-btn:hover {
+  background: rgba(30, 41, 59, 0.9);
+  border-color: #fbbf24;
+  color: #fbbf24;
+}
+
+.duel-action-btn.active {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: #f59e0b;
+  color: #fbbf24;
+}
+
+/* --------------------------------------------------------------------------
+   SOLID VISION DUEL ARENA - VIDEO PLAYER SECTION
+   -------------------------------------------------------------------------- */
+.yugioh-arena-section {
+  position: relative;
+  z-index: 10;
+  margin-bottom: 2.5rem;
+}
+
+.arena-solid-vision-frame {
+  background: #000;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 
+    0 15px 50px -10px rgba(0, 0, 0, 0.9),
+    0 0 35px -5px rgba(245, 158, 11, 0.25),
+    inset 0 0 15px rgba(251, 191, 36, 0.1);
+  border: 2px solid rgba(245, 158, 11, 0.4);
+  transition: all 0.3s ease;
+}
+
+.yugioh-page-wrapper.theater-active .arena-solid-vision-frame {
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.95);
+  z-index: 1000;
+  border-color: #fbbf24;
+}
+
+/* Hologram Header Bar */
+.hologram-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 1.4rem;
+  background: linear-gradient(90deg, #18140c 0%, #0d0e15 50%, #18140c 100%);
+  border-bottom: 1px solid rgba(251, 191, 36, 0.2);
+  font-family: 'Oswald', sans-serif;
+  font-size: 0.85rem;
+  letter-spacing: 1px;
+}
+
+.hologram-status {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.hologram-dot {
+  width: 9px;
+  height: 9px;
+  background: #06b6d4;
+  border-radius: 50%;
+  box-shadow: 0 0 10px #06b6d4;
+  animation: pulseHolo 1.8s infinite;
+}
+
+@keyframes pulseHolo {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.85); }
+}
+
+.hologram-text {
+  color: #38bdf8;
+  font-weight: 700;
+}
+
+.duel-life-points {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.lp-label {
+  color: #9ca3af;
+}
+
+.lp-value {
+  color: #22c55e;
+  font-weight: 800;
+  font-size: 1rem;
+  text-shadow: 0 0 10px rgba(34, 197, 94, 0.6);
+}
+
+.card-phase {
+  background: rgba(251, 191, 36, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  padding: 0.1rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.78rem;
+}
+
+/* Video Player Viewport */
+.arena-screen-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16/9;
+  max-height: 720px;
+  background: #000000;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.arena-screen-viewport .custom-player-container,
+.arena-screen-viewport iframe {
+  width: 100% !important;
+  height: 100% !important;
+  position: relative !important;
+  border: none;
+}
+
+/* Duel Controls Strip */
+.duel-controls-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.5rem;
+  background: linear-gradient(180deg, #0e111a 0%, #07090f 100%);
+  border-top: 1px solid rgba(251, 191, 36, 0.2);
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.current-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.eye-pulse {
+  animation: pulseEye 3s infinite;
+}
+
+.card-info-cluster {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.card-name-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #fbbf24;
+  letter-spacing: 0.3px;
+}
+
+.card-saga-indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+}
+
+.saga-badge {
+  background: rgba(124, 58, 237, 0.25);
+  color: #ddd6fe;
+  border: 1px solid rgba(124, 58, 237, 0.5);
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.saga-range-text {
+  color: #9ca3af;
+}
+
+.duel-control-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.server-button-group {
+  display: inline-flex;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.control-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.95rem;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  color: #e5e7eb;
+  font-family: 'Oswald', sans-serif;
+  font-size: 0.85rem;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.control-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fbbf24;
+}
+
+.control-btn.active {
+  background: rgba(245, 158, 11, 0.25);
+  border-color: #fbbf24;
+  color: #fbbf24;
+  font-weight: 700;
+}
+
+.control-btn.primary {
+  background: linear-gradient(135deg, #d97706, #b45309);
+  border-color: #fbbf24;
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 0 15px rgba(245, 158, 11, 0.35);
+}
+
+.control-btn.primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  box-shadow: 0 0 25px rgba(245, 158, 11, 0.55);
+}
+
+.control-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* --------------------------------------------------------------------------
+   YUGIOH TCG MASTER CARD - THIẾT KẾ ĐẬM CHẤT THẺ BÀI MA THUẬT SIÊU TO
+   -------------------------------------------------------------------------- */
+.yugioh-tcg-master-card {
+  position: relative;
+  background: linear-gradient(145deg, #a16207 0%, #78350f 40%, #451a03 100%);
+  border: 10px solid #291205;
+  outline: 3px solid #fbbf24;
+  border-radius: 14px;
+  padding: 1.25rem;
+  margin-bottom: 3rem;
+  box-shadow: 
+    0 20px 50px rgba(0, 0, 0, 0.85),
+    0 0 35px rgba(245, 158, 11, 0.25);
+  overflow: hidden;
+}
+
+/* Rainbow Holo Foil Layer */
+.card-holo-foil-layer {
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 300%;
+  height: 100%;
+  background: linear-gradient(
+    115deg,
+    transparent 0%,
+    rgba(255, 0, 128, 0.08) 25%,
+    rgba(0, 255, 255, 0.12) 45%,
+    rgba(255, 255, 0, 0.15) 55%,
+    transparent 70%
+  );
+  pointer-events: none;
+  z-index: 2;
+  animation: holoFoilSweep 10s ease-in-out infinite;
+}
+
+@keyframes holoFoilSweep {
+  0% { transform: translateX(0%); }
+  50% { transform: translateX(50%); }
+  100% { transform: translateX(0%); }
+}
+
+/* Card Header */
+.tcg-card-header {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #181109;
+  border: 2px solid #fbbf24;
+  border-radius: 6px;
+  padding: 0.5rem 0.9rem;
+  margin-bottom: 0.5rem;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+
+.tcg-card-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.card-icon-eye {
+  font-size: 1.2rem;
+}
+
+.tcg-card-name {
+  font-family: 'Cinzel', serif;
+  font-size: clamp(1.1rem, 2.5vw, 1.6rem);
+  font-weight: 900;
+  color: #fff;
+  letter-spacing: 1px;
+  margin: 0;
+  background: linear-gradient(135deg, #ffffff 40%, #fbbf24 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: 0 0 10px rgba(251, 191, 36, 0.4);
+}
+
+/* Attribute Badge */
+.yugioh-attribute-badge {
+  font-family: 'Cinzel', serif;
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 1px;
+  padding: 0.25rem 0.65rem;
+  border-radius: 4px;
+  border: 1.5px solid;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+}
+
+/* Level Stars Row */
+.tcg-card-level-stars {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+  padding: 0.2rem 0.5rem;
+}
+
+.stars-count {
+  margin-left: 0.5rem;
+  font-family: 'Oswald', sans-serif;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #fef08a;
+  letter-spacing: 1px;
+}
+
+/* Card Body Frame */
+.tcg-card-body-frame {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  gap: 1.5rem;
+  background: #140d06;
+  border: 3px solid #78350f;
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+@media (max-width: 768px) {
+  .tcg-card-body-frame {
+    flex-direction: column;
+    align-items: center;
+  }
+}
+
+.tcg-card-artwork-box {
+  position: relative;
+  width: 220px;
+  flex-shrink: 0;
+  border: 4px solid #451a03;
+  outline: 2px solid #fbbf24;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.8);
+}
+
+@media (max-width: 768px) {
+  .tcg-card-artwork-box {
+    width: 170px;
+  }
+}
+
+.tcg-card-art-img {
+  width: 100%;
+  aspect-ratio: 3/4;
+  object-fit: cover;
+  display: block;
+}
+
+.artwork-rarity-stamp {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.95), rgba(0, 0, 0, 0.65));
+  color: #fbbf24;
+  font-family: 'Oswald', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-align: center;
+  padding: 0.35rem 0.2rem;
+}
+
+/* Card Effect Box */
+.tcg-card-effect-box {
+  flex-grow: 1;
+  background: #fbf5e6;
+  border: 3px solid #78350f;
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  color: #1c1917;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.effect-race-type {
+  font-family: 'Cinzel', serif;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #78350f;
+  border-bottom: 1.5px solid #d6c7a1;
+  padding-bottom: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.effect-text {
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: #292524;
+  margin: 0;
+  margin-bottom: 1rem;
+}
+
+.effect-text strong {
+  color: #78350f;
+}
+
+.effect-stats-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1.5px solid #d6c7a1;
+  padding-top: 0.6rem;
+  font-family: 'Oswald', sans-serif;
+}
+
+.card-serial-code {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #78716c;
+  letter-spacing: 0.5px;
+}
+
+.card-atk-def {
+  display: flex;
+  gap: 1rem;
+}
+
+.stat-badge {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #78350f;
+  letter-spacing: 1px;
+}
+
+/* --------------------------------------------------------------------------
+   DUEL DECK SECTION (7 Sagas Arenas & Card Grid)
+   -------------------------------------------------------------------------- */
+.yugioh-deck-section {
+  background: #090c13;
+  border: 2px solid rgba(251, 191, 36, 0.3);
+  border-radius: 16px;
+  padding: 1.75rem;
+  margin-bottom: 3rem;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
+}
+
+@media (max-width: 768px) {
+  .yugioh-deck-section {
+    padding: 1.2rem;
+  }
+}
+
+.deck-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.deck-header-title {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.gold-icon {
+  color: #fbbf24;
+}
+
+.deck-header-title h3 {
+  font-family: 'Cinzel', serif;
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: #fff;
+  letter-spacing: 1px;
+  margin: 0;
+  margin-bottom: 0.2rem;
+}
+
+.deck-header-title p {
+  font-size: 0.82rem;
+  color: #9ca3af;
+  margin: 0;
+}
+
+.deck-search-slot {
+  position: relative;
+  min-width: 280px;
+}
+
+@media (max-width: 640px) {
+  .deck-search-slot {
+    width: 100%;
+  }
+}
+
+.search-slot-icon {
+  position: absolute;
+  left: 0.9rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #fbbf24;
+}
+
+.deck-search-slot input {
+  width: 100%;
+  padding: 0.6rem 2.2rem 0.6rem 2.5rem;
+  background: rgba(17, 24, 39, 0.9);
+  border: 1.5px solid rgba(251, 191, 36, 0.35);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 0.88rem;
+  outline: none;
+  transition: all 0.2s ease;
+}
+
+.deck-search-slot input:focus {
+  border-color: #fbbf24;
+  box-shadow: 0 0 15px rgba(251, 191, 36, 0.4);
+}
+
+.clear-slot-btn {
+  position: absolute;
+  right: 0.8rem;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: #9ca3af;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+/* 7 Saga Arenas Grid */
+.saga-arenas-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 1.25rem;
+}
+
+@media (max-width: 640px) {
+  .saga-arenas-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.arena-slot-btn {
+  background: linear-gradient(145deg, #131722 0%, #0d1017 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 0.75rem 0.65rem;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  color: #d1d5db;
+}
+
+.arena-slot-btn:hover {
+  border-color: rgba(251, 191, 36, 0.5);
+  transform: translateY(-2px);
+  color: #fff;
+}
+
+.arena-slot-btn.active {
+  background: linear-gradient(145deg, rgba(180, 83, 9, 0.35), rgba(69, 26, 3, 0.45));
+  border-color: #fbbf24;
+  color: #fff;
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.25);
+}
+
+.arena-slot-btn.summoned {
+  border-left: 3px solid #fbbf24;
+}
+
+.arena-slot-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.3rem;
+  font-family: 'Oswald', sans-serif;
+  font-size: 0.75rem;
+}
+
+.arena-num {
+  color: #fbbf24;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.arena-tag {
+  color: #9ca3af;
+  background: rgba(0, 0, 0, 0.4);
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+}
+
+.arena-name {
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #f3f4f6;
+}
+
+.arena-sub {
+  font-size: 0.72rem;
+  color: #9ca3af;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Active Saga Tomb Lore Banner */
+.active-saga-tomb-card {
+  background: linear-gradient(90deg, rgba(69, 26, 3, 0.4) 0%, rgba(20, 15, 25, 0.6) 100%);
+  border: 1px dashed rgba(251, 191, 36, 0.4);
+  border-radius: 10px;
+  padding: 0.9rem 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.tomb-header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.35rem;
+}
+
+.tomb-symbol {
+  font-size: 1.4rem;
+  color: #fbbf24;
+}
+
+.tomb-title-wrap {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.tomb-label {
+  font-family: 'Oswald', sans-serif;
+  font-size: 0.82rem;
+  color: #fbbf24;
+  letter-spacing: 1px;
+}
+
+.tomb-name {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.tomb-desc {
+  font-size: 0.85rem;
+  color: #d1d5db;
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* --------------------------------------------------------------------------
+   CARDS DECK MATRIX - MỖI TẬP LÀ 1 THẺ BÀI YUGIOH MINI
+   -------------------------------------------------------------------------- */
+.cards-deck-matrix {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 0.75rem 0.65rem;
+  max-height: 520px;
+  overflow-y: auto;
+  padding: 0.5rem 0.5rem 0.5rem 0;
+}
+
+@media (max-width: 640px) {
+  .cards-deck-matrix {
+    grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+    gap: 0.55rem 0.45rem;
+    max-height: 420px;
+  }
+}
+
+.cards-deck-matrix::-webkit-scrollbar {
+  width: 6px;
+}
+.cards-deck-matrix::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 3px;
+}
+.cards-deck-matrix::-webkit-scrollbar-thumb {
+  background: rgba(251, 191, 36, 0.35);
+  border-radius: 3px;
+}
+.cards-deck-matrix::-webkit-scrollbar-thumb:hover {
+  background: #fbbf24;
+}
+
+/* Mini TCG Card */
+.tcg-mini-card {
+  position: relative;
+  background: linear-gradient(145deg, #a16207 0%, #78350f 50%, #451a03 100%);
+  border: 2px solid #3b1d09;
+  outline: 1.5px solid rgba(251, 191, 36, 0.4);
+  border-radius: 6px;
+  padding: 0.4rem 0.35rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  aspect-ratio: 5/7;
+  cursor: pointer;
+  overflow: hidden;
+  transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6);
+}
+
+/* 3D Card Hover & Foil effect */
+.tcg-mini-card:hover {
+  transform: translateY(-5px) scale(1.05);
+  outline-color: #fbbf24;
+  box-shadow: 0 8px 25px rgba(251, 191, 36, 0.4);
+  z-index: 5;
+}
+
+.tcg-mini-card:hover .foil-glare {
+  opacity: 1;
+  transform: rotate(25deg) translateY(-20%);
+}
+
+.foil-glare {
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(
+    45deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.25) 50%,
+    transparent 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: all 0.4s ease;
+  z-index: 2;
+}
+
+/* Playing summoned card */
+.tcg-mini-card.card-playing {
+  background: linear-gradient(145deg, #eab308 0%, #ca8a04 50%, #854d0e 100%);
+  outline: 2px solid #ffffff;
+  box-shadow: 
+    0 0 20px rgba(251, 191, 36, 0.8),
+    0 0 40px rgba(245, 158, 11, 0.4);
+  animation: specialSummonGlow 2.5s infinite alternate;
+}
+
+@keyframes specialSummonGlow {
+  from { box-shadow: 0 0 15px rgba(251, 191, 36, 0.6); }
+  to { box-shadow: 0 0 30px rgba(251, 191, 36, 1), 0 0 10px #fff; }
+}
+
+.mini-card-header {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.7);
+  padding: 0.1rem 0.25rem;
+  border-radius: 2px;
+  font-family: 'Oswald', sans-serif;
+  font-size: 0.6rem;
+}
+
+.card-playing .mini-card-header {
+  background: rgba(0, 0, 0, 0.9);
+}
+
+.mini-card-type {
+  color: #fbbf24;
+  font-weight: 700;
+}
+
+.mini-card-level {
+  color: #ef4444;
+}
+
+.mini-card-artwork {
+  position: relative;
+  z-index: 3;
+  background: #000;
+  border: 1.5px solid #291205;
+  border-radius: 3px;
+  flex-grow: 1;
+  margin: 0.25rem 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.9);
+}
+
+.card-number-large {
+  font-family: 'Cinzel', serif;
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.8);
+}
+
+.card-playing .card-number-large {
+  color: #fef08a;
+  text-shadow: 0 0 12px #fbbf24;
+}
+
+.summon-icon {
+  margin-top: -0.1rem;
+}
+
+.mini-card-footer {
+  position: relative;
+  z-index: 3;
+  background: #fbf5e6;
+  border: 1px solid #78350f;
+  border-radius: 2px;
+  text-align: center;
+  padding: 0.1rem;
+}
+
+.mini-card-status {
+  font-family: 'Oswald', sans-serif;
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: #451a03;
+  letter-spacing: 0.3px;
+}
+
+.card-playing .mini-card-status {
+  color: #b91c1c;
+  font-weight: 800;
+}
+
+.empty-deck-alert {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: #9ca3af;
+}
+
+.empty-eye {
+  color: #fbbf24;
+  opacity: 0.5;
+  margin-bottom: 0.5rem;
+}
+
+.reset-deck-btn {
+  margin-top: 1rem;
+  padding: 0.55rem 1.35rem;
+  background: #fbbf24;
+  border: none;
+  border-radius: 8px;
+  color: #000;
+  font-family: 'Oswald', sans-serif;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+/* --------------------------------------------------------------------------
+   THREE EGYPTIAN GOD CARDS SANCTUARY
+   -------------------------------------------------------------------------- */
+.yugioh-gods-sanctuary {
+  position: relative;
+  background: linear-gradient(145deg, #090a12 0%, #151025 100%);
+  border: 2px solid rgba(251, 191, 36, 0.4);
+  border-radius: 16px;
+  padding: 2rem;
+  box-shadow: 0 15px 50px rgba(0, 0, 0, 0.8);
+}
+
+.sanctuary-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.75rem;
+}
+
+.gold-crown {
+  color: #fbbf24;
+}
+
+.sanctuary-title-row h2 {
+  font-family: 'Cinzel', serif;
+  font-size: 1.3rem;
+  font-weight: 900;
+  color: #fbbf24;
+  letter-spacing: 1px;
+  margin: 0;
+  text-shadow: 0 0 15px rgba(251, 191, 36, 0.4);
+}
+
+.god-cards-trio {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1.5rem;
+}
+
+/* Pedestal */
+.god-card-pedestal {
+  position: relative;
+  border-radius: 12px;
+  padding: 6px;
+  transition: all 0.3s ease;
+}
+
+.god-card-pedestal.slifer {
+  background: linear-gradient(145deg, #7f1d1d, #991b1b);
+  box-shadow: 0 10px 30px rgba(185, 28, 28, 0.25);
+}
+.god-card-pedestal.slifer:hover {
+  box-shadow: 0 15px 45px rgba(239, 68, 68, 0.5);
+  transform: translateY(-4px);
+}
+
+.god-card-pedestal.obelisk {
+  background: linear-gradient(145deg, #1e3a8a, #1d4ed8);
+  box-shadow: 0 10px 30px rgba(30, 58, 138, 0.25);
+}
+.god-card-pedestal.obelisk:hover {
+  box-shadow: 0 15px 45px rgba(59, 130, 246, 0.5);
+  transform: translateY(-4px);
+}
+
+.god-card-pedestal.ra {
+  background: linear-gradient(145deg, #854d0e, #ca8a04);
+  box-shadow: 0 10px 30px rgba(202, 138, 4, 0.25);
+}
+.god-card-pedestal.ra:hover {
+  box-shadow: 0 15px 45px rgba(251, 191, 36, 0.5);
+  transform: translateY(-4px);
+}
+
+.god-card-inner {
+  background: #0f121d;
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+.god-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.god-card-title {
+  font-family: 'Cinzel', serif;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: 0.5px;
+}
+
+.god-artwork-wrapper {
+  border-radius: 6px;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  margin-bottom: 0.85rem;
+}
+
+.god-art-img {
+  width: 100%;
+  aspect-ratio: 16/9;
+  height: 175px;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.4s ease;
+}
+
+.god-card-pedestal:hover .god-art-img {
+  transform: scale(1.05);
+}
+
+.god-jp-name {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #fbbf24;
+  margin-bottom: 0.4rem;
+  display: block;
+}
+
+.god-lore-text {
+  font-size: 0.82rem;
+  color: #d1d5db;
+  line-height: 1.5;
+  margin: 0;
+  margin-bottom: 0.75rem;
+}
+
+.god-power {
+  font-family: 'Cinzel', serif;
+  font-size: 0.95rem;
+  font-weight: 900;
+  color: #fff;
+  text-align: right;
+  letter-spacing: 1px;
+}

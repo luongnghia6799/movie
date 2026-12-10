@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="660dp"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/dialog_mode_background"
+    android:padding="22dp"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:gravity="center_horizontal">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="CHỌN TRẢI NGHIỆM XEM PHIM"
+        android:textColor="#ffffff"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:fontFamily="@font/be_vietnam_pro"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.04"
+        android:layout_marginBottom="6dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Bạn có thể chuyển đổi linh hoạt bất kỳ lúc nào trên thanh điều hướng"
+        android:textColor="#94a3b8"
+        android:textSize="12.5sp"
+        android:fontFamily="@font/be_vietnam_pro"
+        android:includeFontPadding="false"
+        android:layout_marginBottom="18dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:baselineAligned="false">
+
+        <!-- Card 1: Vietsub Mode -->
+        <LinearLayout
+            android:id="@+id/cardModeVietsub"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:background="@drawable/card_mode_vietsub"
+            android:focusable="true"
+            android:clickable="true"
+            android:padding="16dp"
+            android:layout_marginEnd="10dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="10dp">
+
+                <ImageView
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:src="@drawable/ic_movie_film"
+                    android:tint="#f5c518"
+                    android:padding="6dp"
+                    android:background="@drawable/bg_mode_toggle" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Phim Vietsub"
+                    android:textColor="#f5c518"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:fontFamily="@font/be_vietnam_pro"
+                    android:includeFontPadding="false"
+                    android:layout_marginStart="10dp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="• Nguồn: KKPhim, VSMOV, Nguồn C\n• Xem ngay tức thì, ổn định và mượt mà\n• Có sẵn Thuyết minh / Lồng tiếng / Vietsub\n• Phù hợp với mọi đường truyền mạng"
+                android:textColor="#cbd5e1"
+                android:textSize="11.5sp"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:includeFontPadding="false"
+                android:lineSpacingMultiplier="1.35" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="BẤM ĐỂ CHỌN"
+                android:drawableEnd="@drawable/ic_arrow_forward"
+                android:drawablePadding="6dp"
+                android:drawableTint="#f5c518"
+                android:gravity="center_vertical"
+                android:textColor="#f5c518"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:includeFontPadding="false"
+                android:layout_marginTop="14dp" />
+        </LinearLayout>
+
+        <!-- Card 2: Torrent Mode -->
+        <LinearLayout
+            android:id="@+id/cardModeTorrent"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:background="@drawable/card_mode_torrent"
+            android:focusable="true"
+            android:clickable="true"
+            android:padding="16dp"
+            android:layout_marginStart="10dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="10dp">
+
+                <ImageView
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:src="@drawable/ic_torrent_magnet"
+                    android:tint="#38bdf8"
+                    android:padding="6dp"
+                    android:background="@drawable/bg_mode_toggle" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Torrent Cinema"
+                    android:textColor="#38bdf8"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:fontFamily="@font/be_vietnam_pro"
+                    android:includeFontPadding="false"
+                    android:layout_marginStart="10dp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="• Nguồn: TMDb, Real-Debrid, Torrentio\n• Chất lượng đỉnh cao 4K HDR, Remux, 1080p\n• Âm thanh vòm Dolby Atmos / 5.1\n• Stream mượt mà tốc độ cao"
+                android:textColor="#cbd5e1"
+                android:textSize="11.5sp"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:includeFontPadding="false"
+                android:lineSpacingMultiplier="1.35" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="BẤM ĐỂ CHỌN"
+                android:drawableEnd="@drawable/ic_arrow_forward"
+                android:drawablePadding="6dp"
+                android:drawableTint="#38bdf8"
+                android:gravity="center_vertical"
+                android:textColor="#38bdf8"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:includeFontPadding="false"
+                android:layout_marginTop="14dp" />
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <!-- Remember selection checkbox -->
+    <CheckBox
+        android:id="@+id/chkRememberMode"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Ghi nhớ lựa chọn và không hỏi lại khi mở app"
+        android:textColor="#94a3b8"
+        android:textSize="12sp"
+        android:fontFamily="@font/be_vietnam_pro"
+        android:includeFontPadding="false"
+        android:buttonTint="#f5c518"
+        android:checked="true"
+        android:focusable="true"
+        android:layout_marginTop="16dp" />
+
+</LinearLayout>

@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <!-- WebView is placed first with full size, running in the background behind other views -->
+    <android.webkit.WebView
+        android:id="@+id/hiddenWebView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <androidx.media3.ui.PlayerView
+        android:id="@+id/playerView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:use_controller="true"
+        app:controller_layout_id="@layout/custom_player_controls"
+        app:resize_mode="fit"
+        app:show_timeout="2000"
+        android:layout_centerInParent="true"
+        android:background="#000000"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:descendantFocusability="afterDescendants" />
+
+    <!-- Skip Intro / Outro Quick Action Overlay Button (Bottom Right) -->
+    <LinearLayout
+        android:id="@+id/skipButtonContainer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:layout_alignParentEnd="true"
+        android:layout_marginEnd="40dp"
+        android:layout_marginBottom="80dp"
+        android:orientation="horizontal"
+        android:visibility="gone"
+        android:elevation="10dp">
+
+        <TextView
+            android:id="@+id/btnSkipIntroOutro"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_skip_button"
+            android:text="Bỏ qua Intro"
+            android:drawableStart="@drawable/ic_skip_next_sm"
+            android:drawablePadding="8dp"
+            android:drawableTint="#ffffff"
+            android:textColor="#ffffff"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:fontFamily="@font/be_vietnam_pro"
+            android:paddingStart="22dp"
+            android:paddingEnd="22dp"
+            android:focusable="true"
+            android:clickable="true" />
+    </LinearLayout>
+
+    <!-- Auto Skip Indicator Toast Notification -->
+    <TextView
+        android:id="@+id/txtAutoSkipNotice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:layout_centerHorizontal="true"
+        android:layout_marginBottom="90dp"
+        android:background="@drawable/bg_header_clock"
+        android:text="Đã tự động bỏ qua Intro"
+        android:drawableStart="@drawable/ic_bolt_sm"
+        android:drawablePadding="8dp"
+        android:drawableTint="#00f076"
+        android:gravity="center_vertical"
+        android:textColor="#00f076"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:fontFamily="@font/be_vietnam_pro"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone"
+        android:elevation="12dp" />
+
+    <!-- Stats for Nerds / Streaming Speed & Buffer Percentage HUD (Top Left Overlay) -->
+    <LinearLayout
+        android:id="@+id/streamStatsContainer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:layout_alignParentStart="true"
+        android:layout_marginStart="24dp"
+        android:layout_marginTop="24dp"
+        android:orientation="vertical"
+        android:background="@drawable/bg_stats_overlay"
+        android:visibility="gone"
+        android:elevation="15dp">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="6dp">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:src="@drawable/ic_speedometer"
+                app:tint="#8b5cf6"
+                android:layout_marginEnd="6dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="THÔNG SỐ STREAM &amp; MẠNG"
+                android:textColor="#8b5cf6"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:fontFamily="@font/be_vietnam_pro" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/txtStatSpeed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Tốc độ mạng: 0.0 MB/s"
+            android:textColor="#00f076"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:fontFamily="@font/be_vietnam_pro" />
+
+        <TextView
+            android:id="@+id/txtStatBufferPercent"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Đã tải vào đệm: 0% (0s)"
+            android:textColor="#38bdf8"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:fontFamily="@font/be_vietnam_pro"
+            android:layout_marginTop="3dp" />
+
+        <TextView
+            android:id="@+id/txtStatResolution"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Độ phân giải: Đang xác định"
+            android:textColor="#e2e8f0"
+            android:textSize="12sp"
+            android:fontFamily="@font/be_vietnam_pro"
+            android:layout_marginTop="3dp" />
+
+        <TextView
+            android:id="@+id/txtStatDownloadedBytes"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Dữ liệu đã nhận: 0 MB"
+            android:textColor="#94a3b8"
+            android:textSize="12sp"
+            android:fontFamily="@font/be_vietnam_pro"
+            android:layout_marginTop="3dp" />
+    </LinearLayout>
+
+    <!-- YouTube TV Style Bottom Episode Preview Shelf (Press D-Pad Down) -->
+    <LinearLayout
+        android:id="@+id/playerEpisodeShelf"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:orientation="vertical"
+        android:background="@drawable/bg_player_shelf_scrim"
+        android:paddingStart="28dp"
+        android:paddingEnd="28dp"
+        android:paddingTop="32dp"
+        android:paddingBottom="24dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:visibility="gone"
+        android:elevation="16dp">
+
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp">
+
+            <TextView
+                android:id="@+id/txtEpisodeShelfTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentStart="true"
+                android:layout_centerVertical="true"
+                android:text="Danh sách tập"
+                android:drawableStart="@drawable/ic_layers_seasons"
+                android:drawablePadding="8dp"
+                android:drawableTint="#00f076"
+                android:gravity="center_vertical"
+                android:textColor="#f8fafc"
+                android:textSize="17sp"
+                android:textStyle="bold"
+                android:fontFamily="@font/be_vietnam_pro" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                android:text="Bấm Lên hoặc Quay lại để đóng"
+                android:textColor="#94a3b8"
+                android:textSize="12sp"
+                android:fontFamily="@font/be_vietnam_pro" />
+        </RelativeLayout>
+
+        <HorizontalScrollView
+            android:id="@+id/playerEpisodeShelfScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp">
+
+            <LinearLayout
+                android:id="@+id/playerEpisodeShelfContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:clipChildren="false"
+                android:clipToPadding="false" />
+        </HorizontalScrollView>
+    </LinearLayout>
+
+    <!-- Loading overlay on top of everything -->
+    <RelativeLayout
+        android:id="@+id/loadingLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#050409">
+
+        <!-- Cinematic Background Poster -->
+        <ImageView
+            android:id="@+id/playerLoadingBackground"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:alpha="0.15" />
+
+        <!-- Gradient overlay to blend it with deep black -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/hero_gradient_overlay" />
+
+        <!-- Centered layout with loading spinner and message -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerInParent="true"
+            android:orientation="vertical"
+            android:gravity="center">
+
+            <!-- Premium loading spinner -->
+            <ProgressBar
+                android:layout_width="60dp"
+                android:layout_height="60dp"
+                android:layout_marginBottom="24dp"
+                android:indeterminateTint="#8b5cf6" />
+
+            <TextView
+                android:id="@+id/loadingText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Đang giải mã luồng video..."
+                android:textColor="#ffffff"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:gravity="center"
+                android:fontFamily="@font/be_vietnam_pro" />
+
+            <TextView
+                android:id="@+id/loadingSubText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Vui lòng chờ trong giây lát"
+                android:textColor="#8b5cf6"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:fontFamily="@font/be_vietnam_pro" />
+        </LinearLayout>
+    </RelativeLayout>
+
+</RelativeLayout>

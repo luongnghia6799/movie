@@ -1,0 +1,3656 @@
+package com.animeneko.app;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.GridView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
+import android.animation.ArgbEvaluator;
+import android.animation.ValueAnimator;
+import android.graphics.Bitmap;
+import android.graphics.drawable.GradientDrawable;
+import android.util.TypedValue;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
+import java.util.ArrayList;
+
+public class MainActivity extends Activity {
+    private android.widget.AutoCompleteTextView searchEditText;
+    private View heroLayout;
+    private RelativeLayout rootMainLayout;
+    private TextView heroTitle, heroDesc, heroBadge, heroClock, heroDate, headerClock, headerDate;
+    private android.widget.ImageView imgHeroPoster;
+    private TextView btnHeroPlay;
+    private android.graphics.Typeface appFont;
+    private TextView btnSleepTimer; // Kept as null to satisfy obsolete countdown updates
+    private java.util.ArrayList<String> suggestionsList;
+    private android.widget.ArrayAdapter<String> suggestionAdapter;
+
+    // Sleep Timer fields
+    private static long sleepEndTime = 0;
+    private static final android.os.Handler sleepHandler = new android.os.Handler();
+    private static Runnable sleepRunnable;
+    private static Runnable sleepCountdownRunnable;
+
+    private TextView row1Title, row2Title, row3Title, row4Title, row5Title;
+    private View row1ScrollView, row2ScrollView, row3ScrollView, row4ScrollView, row5ScrollView;
+    private LinearLayout row1Container, row2Container, row3Container, row4Container, row5Container;
+    private ProgressBar progressBar;
+    private LinearLayout homeErrorLayout;
+    private Button btnRetryHome;
+
+    // Redesign Top Tabs and Containers
+    private RelativeLayout headerLayout;
+    private android.widget.ImageView btnTabHome, btnTabDiscover, btnTabVietnam, btnTabFavorites, btnTabHistory, btnTabAccount;
+    private android.widget.ImageView btnTabSearch;
+    private boolean isSeeAllVietnamMode = false;
+    private ScrollView homeScrollView, discoverLayout, searchLayout, seeAllLayout, favoritesLayout, historyLayout;
+    private LinearLayout searchResultRowsContainer, favoritesListContainer, historyListContainer;
+    private TextView searchResultTitle, seeAllTitle, txtPageIndicator;
+    private Button btnClearHistory, btnPrevPage, btnNextPage;
+    private LinearLayout filterYearContainer, filterGenreContainer, seeAllResultContainer;
+    private LinearLayout discoverCategoryTabsContainer, seeAllCategoryTabsContainer;
+    private String currentSeeAllType = "phim-bo";
+    private int currentSeeAllPage = 1;
+    private String currentSelectedYear = "";
+    private String currentSelectedGenre = "";
+    private LinearLayout discoverRow1Container, discoverRow2Container, discoverRow3Container, discoverRow4Container;
+    private boolean isDiscoverDataLoaded = false;
+    private String homeSource = "kkphim";
+    private String appMode = "vietsub"; // "vietsub" or "torrent"
+    private android.widget.ImageView btnSwitchAppMode;
+    private LinearLayout sourceContainerLayout;
+    private TextView txtSourceLabel;
+    private Button btnNavSourceNguonC, btnNavSourceKKPhim, btnNavSourceOPhim, btnNavSourceVSMOV;
+    private android.widget.ImageView appBackgroundImageView;
+
+    private String heroSlug = "dao-hai-tac-9-no-vao-mua-dong-hoa-sakura-dieu-ky";
+    private String activeTab = "home";
+    private int currentHomeLoadSessionId = 0;
+    private int currentSearchSessionId = 0;
+    private boolean isFirstLaunchFocusRequested = false;
+
+    private final android.os.Handler clockHandler = new android.os.Handler();
+    private final Runnable clockRunnable = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                java.util.Date now = new java.util.Date();
+                if (heroClock != null) {
+                    java.text.SimpleDateFormat sdfClock = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault());
+                    heroClock.setText(sdfClock.format(now));
+                }
+                if (heroDate != null) {
+                    java.text.SimpleDateFormat sdfDate = new java.text.SimpleDateFormat("EEEE, dd/MM", new java.util.Locale("vi"));
+                    String dateStr = sdfDate.format(now);
+                    if (dateStr.length() > 0) {
+                        dateStr = dateStr.substring(0, 1).toUpperCase() + dateStr.substring(1);
+                    }
+                    heroDate.setText(dateStr);
+                }
+                if (headerClock != null) {
+                    java.text.SimpleDateFormat sdfClock = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault());
+                    headerClock.setText(sdfClock.format(now));
+                }
+                if (headerDate != null) {
+                    java.text.SimpleDateFormat sdfDate = new java.text.SimpleDateFormat("dd/MM", java.util.Locale.getDefault());
+                    headerDate.setText(sdfDate.format(now));
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+            clockHandler.postDelayed(this, 1000);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        
+        // 1. Bypass SSL check to support older Android TV Boxes/Emulators
+        NetworkUtils.disableSSLCertificateChecking();
+
+        // Detect <= 2GB RAM / older Android TV devices
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mi);
+                isLowRamDevice = am.isLowRamDevice()
+                        || mi.totalMem <= 2_400_000_000L
+                        || am.getMemoryClass() <= 256;
+            }
+        } catch (Throwable ignored) {}
+
+        // Initialize HTTP Response Cache for network optimization
+        try {
+            java.io.File httpCacheDir = new java.io.File(getCacheDir(), "http");
+            long httpCacheSize = 10 * 1024 * 1024; // 10 MiB
+            android.net.http.HttpResponseCache.install(httpCacheDir, httpCacheSize);
+        } catch (java.io.IOException e) {
+            android.util.Log.i("AnimeNeko", "HTTP response cache installation failed: " + e);
+        }
+
+        setContentView(R.layout.activity_main);
+
+        try {
+            appFont = androidx.core.content.res.ResourcesCompat.getFont(this, R.font.be_vietnam_pro);
+        } catch (Exception e) {
+            appFont = null;
+        }
+
+        // Bind existing views
+        searchEditText = findViewById(R.id.searchEditText);
+        
+        // Setup AutoComplete Search Suggestions
+        final String[] popularSuggestions = {
+            "Đảo Hải Tặc (One Piece)", "Thám Tử Lừng Danh Conan", "Naruto", "Chú Thuật Hồi Chiến (Jujutsu Kaisen)",
+            "Thanh Gươm Diệt Quỷ (Demon Slayer)", "Đại Chiến Titan (Attack on Titan)", "Rồng Ngọc (Dragon Ball)",
+            "Black Clover", "Học Viện Siêu Anh Hùng", "Boruto", "Tokyo Ghoul"
+        };
+        suggestionsList = new java.util.ArrayList<>(java.util.Arrays.asList(popularSuggestions));
+        suggestionAdapter = new android.widget.ArrayAdapter<>(
+            this, android.R.layout.simple_dropdown_item_1line, suggestionsList
+        );
+        searchEditText.setAdapter(suggestionAdapter);
+        searchEditText.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
+            @Override
+            public void onItemClick(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                String selection = (String) parent.getItemAtPosition(position);
+                searchEditText.setText(selection);
+                searchEditText.setSelection(selection.length());
+                performSearch(selection);
+            }
+        });
+
+        rootMainLayout = findViewById(R.id.rootMainLayout);
+        headerLayout = findViewById(R.id.headerLayout);
+        heroLayout = findViewById(R.id.heroLayout);
+        heroBadge = findViewById(R.id.heroBadge);
+        heroTitle = findViewById(R.id.heroTitle);
+        heroDesc = findViewById(R.id.heroDesc);
+        headerClock = findViewById(R.id.headerClock);
+        headerDate = findViewById(R.id.headerDate);
+        imgHeroPoster = findViewById(R.id.imgHeroPoster);
+        btnHeroPlay = findViewById(R.id.btnHeroPlay);
+
+        applyAppFont(heroBadge, true);
+        applyAppFont(heroTitle, true);
+        applyAppFont(heroDesc, false);
+        applyAppFont(btnHeroPlay, true);
+        if (btnHeroPlay != null) {
+            btnHeroPlay.setTextColor(0xff0a0b10);
+        }
+        setupFocusScale(btnHeroPlay);
+
+        row1Title = findViewById(R.id.row1Title);
+        row2Title = findViewById(R.id.row2Title);
+        row3Title = findViewById(R.id.row3Title);
+        row4Title = findViewById(R.id.row4Title);
+        row5Title = findViewById(R.id.row5Title);
+        row1ScrollView = findViewById(R.id.row1ScrollView);
+        row2ScrollView = findViewById(R.id.row2ScrollView);
+        row3ScrollView = findViewById(R.id.row3ScrollView);
+        row4ScrollView = findViewById(R.id.row4ScrollView);
+        row5ScrollView = findViewById(R.id.row5ScrollView);
+        row1Container = findViewById(R.id.row1Container);
+        row2Container = findViewById(R.id.row2Container);
+        row3Container = findViewById(R.id.row3Container);
+        row4Container = findViewById(R.id.row4Container);
+        row5Container = findViewById(R.id.row5Container);
+        progressBar = findViewById(R.id.progressBar);
+        homeErrorLayout = findViewById(R.id.homeErrorLayout);
+        btnRetryHome = findViewById(R.id.btnRetryHome);
+
+        if (btnRetryHome != null) {
+            setupFocusScale(btnRetryHome);
+            btnRetryHome.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    loadHomeData();
+                }
+            });
+        }
+
+        // Bind tabs and switchable layouts
+        btnTabHome = findViewById(R.id.btnTabHome);
+        btnTabDiscover = findViewById(R.id.btnTabDiscover);
+        btnTabVietnam = findViewById(R.id.btnTabVietnam);
+        btnTabFavorites = findViewById(R.id.btnTabFavorites);
+        btnTabHistory = findViewById(R.id.btnTabHistory);
+        btnTabAccount = findViewById(R.id.btnTabAccount);
+        btnTabSearch = findViewById(R.id.btnTabSearch);
+        
+        // Khởi tạo Firebase SDK Native & Tự động đăng nhập mặc định
+        try {
+            FirebaseSyncManager.init();
+            FirebaseSyncManager.ensureDefaultLogin(this, new FirebaseSyncManager.SyncCallback() {
+                @Override
+                public void onSyncComplete() {
+                    if (!isFinishing() && !isDestroyed()) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    updateDashboard();
+                                    if ("favorites".equals(activeTab)) {
+                                        loadFavorites();
+                                    } else if ("history".equals(activeTab)) {
+                                        loadHistory();
+                                    }
+                                    loadHistoryRow();
+                                    updateTabStyles();
+                                } catch (Throwable t) {
+                                    t.printStackTrace();
+                                }
+                            }
+                        });
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            android.util.Log.e("MainActivity", "Firebase init error: " + t.getMessage());
+        }
+        homeScrollView = findViewById(R.id.homeScrollView);
+
+        // Set frosted glass sidebar background once
+        if (headerLayout != null) {
+            headerLayout.setBackgroundResource(R.drawable.bg_sidebar_glass);
+        }
+        discoverLayout = findViewById(R.id.discoverLayout);
+        favoritesLayout = findViewById(R.id.favoritesLayout);
+        historyLayout = findViewById(R.id.historyLayout);
+        searchLayout = findViewById(R.id.searchLayout);
+        favoritesListContainer = findViewById(R.id.favoritesListContainer);
+        historyListContainer = findViewById(R.id.historyListContainer);
+        searchResultRowsContainer = findViewById(R.id.searchResultRowsContainer);
+        searchResultTitle = findViewById(R.id.searchResultTitle);
+        btnClearHistory = findViewById(R.id.btnClearHistory);
+        seeAllLayout = findViewById(R.id.seeAllLayout);
+        seeAllTitle = findViewById(R.id.seeAllTitle);
+        txtPageIndicator = findViewById(R.id.txtPageIndicator);
+        filterYearContainer = findViewById(R.id.filterYearContainer);
+        filterGenreContainer = findViewById(R.id.filterGenreContainer);
+        seeAllResultContainer = findViewById(R.id.seeAllResultContainer);
+        btnPrevPage = findViewById(R.id.btnPrevPage);
+        btnNextPage = findViewById(R.id.btnNextPage);
+        btnNavSourceNguonC = findViewById(R.id.btnNavSourceNguonC);
+        btnNavSourceKKPhim = findViewById(R.id.btnNavSourceKKPhim);
+        btnNavSourceOPhim = findViewById(R.id.btnNavSourceOPhim);
+        btnNavSourceVSMOV = findViewById(R.id.btnNavSourceVSMOV);
+        btnSwitchAppMode = findViewById(R.id.btnSwitchAppMode);
+        sourceContainerLayout = findViewById(R.id.sourceContainerLayout);
+        txtSourceLabel = findViewById(R.id.txtSourceLabel);
+        appBackgroundImageView = findViewById(R.id.appBackgroundImageView);
+
+        if (btnSwitchAppMode != null) {
+            btnSwitchAppMode.setVisibility(View.GONE);
+            btnSwitchAppMode.setFocusable(false);
+            btnSwitchAppMode.setClickable(false);
+        }
+
+        discoverRow1Container = findViewById(R.id.discoverRow1Container);
+        discoverRow2Container = findViewById(R.id.discoverRow2Container);
+        discoverRow3Container = findViewById(R.id.discoverRow3Container);
+        discoverRow4Container = findViewById(R.id.discoverRow4Container);
+        discoverCategoryTabsContainer = findViewById(R.id.discoverCategoryTabsContainer);
+        seeAllCategoryTabsContainer = findViewById(R.id.seeAllCategoryTabsContainer);
+        populateEditorialCategoryBar(discoverCategoryTabsContainer, "phim-bo", false);
+        
+        appBackgroundImageView = findViewById(R.id.appBackgroundImageView);
+        setupLazyScrollListeners();
+
+        if (btnNavSourceNguonC != null) btnNavSourceNguonC.setVisibility(View.VISIBLE);
+        if (btnNavSourceKKPhim != null) btnNavSourceKKPhim.setVisibility(View.VISIBLE);
+        if (btnNavSourceOPhim != null) btnNavSourceOPhim.setVisibility(View.GONE);
+        if (btnNavSourceVSMOV != null) btnNavSourceVSMOV.setVisibility(View.VISIBLE);
+
+        // Setup Focus scale effect for static elements
+        setupFocusScale(btnHeroPlay);
+        
+        // Custom focus listener for searchEditText to open soft keyboard
+        searchEditText.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(final View v, boolean hasFocus) {
+                applyScale(v, hasFocus);
+                if (hasFocus) {
+                    if (searchLayout != null) {
+                        searchLayout.smoothScrollTo(0, 0);
+                    }
+                    v.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                            if (imm != null) {
+                                imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                            }
+                        }
+                    }, 200);
+                }
+            }
+        });
+
+        // Click listener for searchEditText to open soft keyboard when clicked
+        searchEditText.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                searchEditText.requestFocus();
+                android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) {
+                    imm.showSoftInput(searchEditText, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                }
+            }
+        });
+
+        setupFocusScale(btnTabHome);
+        setupFocusScale(btnTabFavorites);
+        setupFocusScale(btnTabHistory);
+        setupFocusScale(btnClearHistory);
+        if (btnPrevPage != null) setupFocusScale(btnPrevPage);
+        if (btnNextPage != null) setupFocusScale(btnNextPage);
+        setupFocusScale(btnNavSourceKKPhim);
+        setupFocusScale(btnNavSourceVSMOV);
+        setupFocusScale(btnNavSourceNguonC);
+
+        if (btnNavSourceKKPhim != null) {
+            btnNavSourceKKPhim.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchHomeSource("kkphim");
+                    SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+                    prefs.edit().putString("api_source", "kkphim").apply();
+                }
+            });
+        }
+
+        if (btnNavSourceVSMOV != null) {
+            btnNavSourceVSMOV.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchHomeSource("vsmov");
+                    SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+                    prefs.edit().putString("api_source", "vsmov").apply();
+                }
+            });
+        }
+
+        if (btnNavSourceNguonC != null) {
+            btnNavSourceNguonC.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchHomeSource("nguonc");
+                    SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+                    prefs.edit().putString("api_source", "nguonc").apply();
+                }
+            });
+        }
+
+        updateNavSourceUI();
+
+
+
+        // Tab click/focus handling
+        btnTabHome.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                switchTab("home");
+            }
+        });
+        btnTabHome.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                applyScale(v, hasFocus);
+                updateTabStyles();
+                if (hasFocus && homeScrollView != null) {
+                    homeScrollView.smoothScrollTo(0, 0);
+                }
+            }
+        });
+
+        if (btnTabDiscover != null) {
+            btnTabDiscover.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchTab("discover");
+                }
+            });
+            btnTabDiscover.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override
+                public void onFocusChange(View v, boolean hasFocus) {
+                    applyScale(v, hasFocus);
+                    updateTabStyles();
+                    if (hasFocus && seeAllLayout != null) {
+                        seeAllLayout.smoothScrollTo(0, 0);
+                    }
+                }
+            });
+        }
+
+        if (btnTabVietnam != null) {
+            btnTabVietnam.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchTab("vietnam");
+                }
+            });
+            btnTabVietnam.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override
+                public void onFocusChange(View v, boolean hasFocus) {
+                    applyScale(v, hasFocus);
+                    updateTabStyles();
+                    if (hasFocus && seeAllLayout != null) {
+                        seeAllLayout.smoothScrollTo(0, 0);
+                    }
+                }
+            });
+        }
+
+        btnTabFavorites.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                switchTab("favorites");
+            }
+        });
+        btnTabFavorites.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                applyScale(v, hasFocus);
+                updateTabStyles();
+                if (hasFocus && favoritesLayout != null) {
+                    favoritesLayout.smoothScrollTo(0, 0);
+                }
+            }
+        });
+
+        btnTabHistory.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                switchTab("history");
+            }
+        });
+        btnTabHistory.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                applyScale(v, hasFocus);
+                updateTabStyles();
+                if (hasFocus && historyLayout != null) {
+                    historyLayout.smoothScrollTo(0, 0);
+                }
+            }
+        });
+
+        if (btnTabAccount != null) {
+            setupFocusScale(btnTabAccount);
+            btnTabAccount.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    FirebaseSyncManager.showAccountDialog(MainActivity.this, btnTabAccount, new FirebaseSyncManager.SyncCallback() {
+                        @Override
+                        public void onSyncComplete() {
+                            updateDashboard();
+                            if ("favorites".equals(activeTab)) {
+                                loadFavorites();
+                            } else if ("history".equals(activeTab)) {
+                                loadHistory();
+                            }
+                            loadHistoryRow();
+                            updateTabStyles();
+                        }
+                    });
+                }
+            });
+            btnTabAccount.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override
+                public void onFocusChange(View v, boolean hasFocus) {
+                    applyScale(v, hasFocus);
+                    updateTabStyles();
+                }
+            });
+        }
+
+        if (btnTabSearch != null) {
+            btnTabSearch.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchTab("search");
+                }
+            });
+            btnTabSearch.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override
+                public void onFocusChange(View v, boolean hasFocus) {
+                    applyScale(v, hasFocus);
+                    updateTabStyles();
+                }
+            });
+        }
+
+        btnClearHistory.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+                prefs.edit().putString("history", "[]").apply();
+                FirebaseSyncManager.syncToCloud(MainActivity.this);
+                Toast.makeText(MainActivity.this, "Đã xóa toàn bộ lịch sử xem", Toast.LENGTH_SHORT).show();
+                loadHistory();
+            }
+        });
+
+        // Search Action Listener
+        searchEditText.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_SEARCH || 
+                    (event != null && (event.getKeyCode() == KeyEvent.KEYCODE_ENTER || event.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER) && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                    String query = searchEditText.getText().toString().trim();
+                    
+                    if (!query.isEmpty()) {
+                        performSearch(query);
+                    } else {
+                        restoreHomeView();
+                    }
+                    return true;
+                }
+                return false;
+            }
+        });
+
+        searchEditText.setOnKeyListener(new View.OnKeyListener() {
+            @Override
+            public boolean onKey(View v, int keyCode, KeyEvent event) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && 
+                    (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_DPAD_CENTER)) {
+                    String query = searchEditText.getText().toString().trim();
+                    if (!query.isEmpty()) {
+                        performSearch(query);
+                    } else {
+                        restoreHomeView();
+                    }
+                    return true;
+                }
+                return false;
+            }
+        });
+
+        // Keep Header navbar permanently visible and fixed at the top
+        if (headerLayout != null) {
+            headerLayout.setTranslationY(0);
+        }
+
+        // Dynamic landscape background for heroLayout
+        updateHeroBackground();
+        if (imgHeroPoster != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+            imgHeroPoster.setClipToOutline(false);
+        }
+
+        // Initial loading
+        updateDashboard();
+        
+        // Force Vietsub mode by default (Torrent Cinema temporarily disabled/hidden)
+        SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+        appMode = "vietsub";
+        prefs.edit().putString("app_mode", "vietsub").apply();
+        updateModeUI();
+        if (prefs.contains("api_source")) {
+            homeSource = prefs.getString("api_source", "kkphim");
+            if ("ophim".equals(homeSource)) {
+                homeSource = "kkphim";
+                prefs.edit().putString("api_source", "kkphim").apply();
+            }
+            updateNavSourceUI();
+            loadHomeData();
+        } else {
+            showSourceSelectionDialog();
+        }
+        switchTab("home");
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateDashboard();
+        clockHandler.post(clockRunnable);
+
+        // Restore Sleep Timer countdown UI if active
+        if (sleepEndTime > System.currentTimeMillis()) {
+            if (sleepCountdownRunnable != null) {
+                sleepHandler.removeCallbacks(sleepCountdownRunnable);
+            }
+            sleepCountdownRunnable = new Runnable() {
+                @Override
+                public void run() {
+                    long remaining = sleepEndTime - System.currentTimeMillis();
+                    if (remaining > 0) {
+                        long mins = remaining / 60000;
+                        long secs = (remaining % 60000) / 1000;
+                        if (btnSleepTimer != null) {
+                            btnSleepTimer.setText(String.format("Tắt sau %02d:%02d", mins, secs));
+                        }
+                        sleepHandler.postDelayed(this, 1000);
+                    } else {
+                        if (btnSleepTimer != null) {
+                            btnSleepTimer.setText("Hẹn giờ tắt");
+                        }
+                    }
+                }
+            };
+            sleepHandler.post(sleepCountdownRunnable);
+        } else {
+            if (btnSleepTimer != null) {
+                btnSleepTimer.setText("Hẹn giờ tắt");
+            }
+        }
+
+        // Refresh active views if they rely on local storage
+        if ("favorites".equals(activeTab)) {
+            loadFavorites();
+        } else if ("history".equals(activeTab)) {
+            loadHistory();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        clockHandler.removeCallbacks(clockRunnable);
+        if (sleepCountdownRunnable != null) {
+            sleepHandler.removeCallbacks(sleepCountdownRunnable);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // Trim half of poster cache when navigating to Detail/Player to keep RAM free on 2GB TVs
+        NetworkUtils.trimMemoryCache(false);
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_MODERATE) {
+            NetworkUtils.trimMemoryCache(true);
+        } else if (level >= TRIM_MEMORY_BACKGROUND) {
+            NetworkUtils.trimMemoryCache(false);
+        }
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        NetworkUtils.trimMemoryCache(true);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        clockHandler.removeCallbacks(clockRunnable);
+        backdropHandler.removeCallbacksAndMessages(null);
+        NetworkUtils.clearPendingImageLoads();
+    }
+
+    private void switchTab(String tabName) {
+        switchTab(tabName, false);
+    }
+
+    private void switchTab(String tabName, boolean isSearching) {
+        activeTab = tabName;
+        btnTabHome.setSelected("home".equals(tabName));
+        if (btnTabDiscover != null) btnTabDiscover.setSelected("discover".equals(tabName));
+        if (btnTabVietnam != null) btnTabVietnam.setSelected("vietnam".equals(tabName));
+        btnTabFavorites.setSelected("favorites".equals(tabName));
+        btnTabHistory.setSelected("history".equals(tabName));
+        if (btnTabSearch != null) btnTabSearch.setSelected("search".equals(tabName));
+
+
+
+        // Dynamically update D-Pad nextFocusRightId from Left Sidebar to active tab content
+        int targetFocusRightId = R.id.btnNavSourceKKPhim;
+        if ("discover".equals(tabName) || "vietnam".equals(tabName)) {
+            targetFocusRightId = R.id.seeAllCategoryTabsContainer;
+        } else if ("favorites".equals(tabName)) {
+            targetFocusRightId = R.id.favoritesListContainer;
+        } else if ("history".equals(tabName)) {
+            targetFocusRightId = R.id.btnClearHistory;
+        } else if ("search".equals(tabName)) {
+            targetFocusRightId = R.id.searchEditText;
+        }
+
+        btnTabHome.setNextFocusRightId(targetFocusRightId);
+        if (btnTabDiscover != null) btnTabDiscover.setNextFocusRightId(targetFocusRightId);
+        if (btnTabVietnam != null) btnTabVietnam.setNextFocusRightId(targetFocusRightId);
+        btnTabFavorites.setNextFocusRightId(targetFocusRightId);
+        btnTabHistory.setNextFocusRightId(targetFocusRightId);
+        if (btnTabAccount != null) btnTabAccount.setNextFocusRightId(targetFocusRightId);
+        if (btnTabSearch != null) btnTabSearch.setNextFocusRightId(targetFocusRightId);
+
+        if ("search".equals(tabName)) {
+            if (searchResultRowsContainer != null) searchResultRowsContainer.setNextFocusUpId(R.id.searchEditText);
+        }
+
+        homeScrollView.setVisibility("home".equals(tabName) ? View.VISIBLE : View.GONE);
+        if (!"home".equals(tabName) && homeErrorLayout != null) {
+            homeErrorLayout.setVisibility(View.GONE);
+        }
+        // Old multi-row discoverLayout is replaced directly by the editorial seeAllLayout
+        if (discoverLayout != null) discoverLayout.setVisibility(View.GONE);
+        favoritesLayout.setVisibility("favorites".equals(tabName) ? View.VISIBLE : View.GONE);
+        historyLayout.setVisibility("history".equals(tabName) ? View.VISIBLE : View.GONE);
+        if (searchLayout != null) searchLayout.setVisibility("search".equals(tabName) ? View.VISIBLE : View.GONE);
+        if (seeAllLayout != null) seeAllLayout.setVisibility(("discover".equals(tabName) || "vietnam".equals(tabName)) ? View.VISIBLE : View.GONE);
+
+        if ("discover".equals(tabName)) {
+            if (isSeeAllVietnamMode || !isDiscoverDataLoaded || seeAllResultContainer == null || seeAllResultContainer.getChildCount() == 0) {
+                isSeeAllVietnamMode = false;
+                isDiscoverDataLoaded = true;
+                openSeeAllCategory("phim-bo", "Phim Bộ");
+            } else {
+                focusActiveSeeAllCategoryTab();
+            }
+        } else if ("vietnam".equals(tabName)) {
+            if (!isSeeAllVietnamMode || seeAllResultContainer == null || seeAllResultContainer.getChildCount() == 0) {
+                isSeeAllVietnamMode = true;
+                openSeeAllCategory("phim-bo", "Phim Bộ");
+            } else {
+                focusActiveSeeAllCategoryTab();
+            }
+        } else if ("favorites".equals(tabName)) {
+            loadFavorites();
+        } else if ("history".equals(tabName)) {
+            loadHistory();
+        } else if ("search".equals(tabName)) {
+            if (searchEditText != null) {
+                searchEditText.requestFocus();
+            }
+        }
+        View targetContainer = null;
+        if ("home".equals(tabName)) targetContainer = homeScrollView;
+        else if ("discover".equals(tabName) || "vietnam".equals(tabName)) targetContainer = seeAllLayout;
+        else if ("favorites".equals(tabName)) targetContainer = favoritesLayout;
+        else if ("history".equals(tabName)) targetContainer = historyLayout;
+        else if ("search".equals(tabName)) targetContainer = searchLayout;
+        animateTabOpen(targetContainer);
+
+        updateTabStyles();
+    }
+
+    private void animateTabOpen(final View targetView) {
+        if (targetView == null) return;
+        float density = getResources().getDisplayMetrics().density;
+        targetView.animate().cancel();
+        targetView.setAlpha(0f);
+        targetView.setTranslationX(26f * density);
+        targetView.animate()
+            .alpha(1f)
+            .translationX(0f)
+            .setDuration(200)
+            .setInterpolator(FOCUS_INTERPOLATOR)
+            .withLayer()
+            .start();
+    }
+
+    private void updateTabStyles() {
+        if (btnTabHome != null) {
+            btnTabHome.setColorFilter(btnTabHome.isFocused() ? 0xff111318 : ("home".equals(activeTab) ? 0xffffffff : 0xffcbd5e1));
+        }
+        if (btnTabDiscover != null) {
+            btnTabDiscover.setColorFilter(btnTabDiscover.isFocused() ? 0xff111318 : ("discover".equals(activeTab) ? 0xffffffff : 0xffcbd5e1));
+        }
+        if (btnTabVietnam != null) {
+            btnTabVietnam.setColorFilter(btnTabVietnam.isFocused() ? 0xff111318 : ("vietnam".equals(activeTab) ? 0xffffffff : 0xffcbd5e1));
+        }
+        if (btnTabFavorites != null) {
+            btnTabFavorites.setColorFilter(btnTabFavorites.isFocused() ? 0xff111318 : ("favorites".equals(activeTab) ? 0xffffffff : 0xffcbd5e1));
+        }
+        if (btnTabHistory != null) {
+            btnTabHistory.setColorFilter(btnTabHistory.isFocused() ? 0xff111318 : ("history".equals(activeTab) ? 0xffffffff : 0xffcbd5e1));
+        }
+        if (btnTabAccount != null) {
+            updateAccountAvatar();
+        }
+        if (btnTabSearch != null) {
+            btnTabSearch.setColorFilter(btnTabSearch.isFocused() ? 0xff111318 : ("search".equals(activeTab) ? 0xffffffff : 0xffcbd5e1));
+        }
+    }
+
+    private void updateAccountAvatar() {
+        if (btnTabAccount == null) return;
+        try {
+            float density = getResources().getDisplayMetrics().density;
+            if (FirebaseSyncManager.isUserLoggedIn()) {
+                int p = (int) (2 * density);
+                btnTabAccount.setPadding(p, p, p, p);
+                btnTabAccount.clearColorFilter();
+                btnTabAccount.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                btnTabAccount.setImageResource(R.drawable.ic_sidebar_mascot);
+            } else {
+                int p = (int) (11 * density);
+                btnTabAccount.setPadding(p, p, p, p);
+                btnTabAccount.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                btnTabAccount.setImageResource(R.drawable.ic_nav_account);
+                btnTabAccount.setColorFilter(btnTabAccount.isFocused() ? 0xff111318 : 0xffcbd5e1);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private String currentBackdropUrl = "";
+    private final android.os.Handler backdropHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable pendingBackdropRunnable = null;
+    private boolean isLowRamDevice = false;
+
+    // Lazy-loading helpers to avoid loading off-screen posters all at once
+    private static final int INITIAL_EAGER_ROW_POSTERS = 5;
+    private static final int INITIAL_EAGER_GRID_POSTERS = 12;
+
+    private void bindLazyPoster(ImageView poster, String url, boolean eager) {
+        if (poster == null) return;
+        if (url == null || url.trim().isEmpty()) {
+            poster.setTag(R.id.moviePoster, null);
+            poster.setImageBitmap(null);
+            return;
+        }
+        if (eager) {
+            poster.setTag(R.id.moviePoster, null);
+            NetworkUtils.loadImage(url, poster);
+        } else {
+            poster.setImageBitmap(null);
+            poster.setTag(R.id.moviePoster, url);
+        }
+    }
+
+    private void triggerPosterLoadIfPending(View card) {
+        if (card == null) return;
+        ImageView poster = card.findViewById(R.id.moviePoster);
+        if (poster != null) {
+            Object pendingUrl = poster.getTag(R.id.moviePoster);
+            if (pendingUrl instanceof String) {
+                String url = (String) pendingUrl;
+                poster.setTag(R.id.moviePoster, null);
+                NetworkUtils.loadImage(url, poster);
+            }
+        }
+    }
+
+    private void loadVisiblePostersInRow(View scrollView, LinearLayout container) {
+        if (scrollView == null || container == null || scrollView.getVisibility() != View.VISIBLE) return;
+        int scrollX = scrollView.getScrollX();
+        int viewWidth = scrollView.getWidth();
+        if (viewWidth <= 0) viewWidth = getResources().getDisplayMetrics().widthPixels;
+        int prefetchMargin = (int) (280 * getResources().getDisplayMetrics().density);
+        int leftBound = scrollX - prefetchMargin;
+        int rightBound = scrollX + viewWidth + prefetchMargin;
+
+        int count = container.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = container.getChildAt(i);
+            if (child == null) continue;
+            if (child.getRight() >= leftBound && child.getLeft() <= rightBound) {
+                triggerPosterLoadIfPending(child);
+            }
+        }
+    }
+
+    private void loadVisiblePostersInGrid(ScrollView scrollView, LinearLayout container) {
+        if (scrollView == null || container == null || scrollView.getVisibility() != View.VISIBLE) return;
+        int scrollY = scrollView.getScrollY();
+        int viewHeight = scrollView.getHeight();
+        if (viewHeight <= 0) viewHeight = getResources().getDisplayMetrics().heightPixels;
+        int prefetchMargin = (int) (320 * getResources().getDisplayMetrics().density);
+        int topBound = scrollY - prefetchMargin;
+        int bottomBound = scrollY + viewHeight + prefetchMargin;
+
+        int rowCount = container.getChildCount();
+        for (int i = 0; i < rowCount; i++) {
+            View row = container.getChildAt(i);
+            if (!(row instanceof ViewGroup)) continue;
+            int rowTop = row.getTop() + container.getTop();
+            int rowBottom = row.getBottom() + container.getTop();
+            if (rowBottom >= topBound && rowTop <= bottomBound) {
+                ViewGroup rowGroup = (ViewGroup) row;
+                for (int j = 0; j < rowGroup.getChildCount(); j++) {
+                    triggerPosterLoadIfPending(rowGroup.getChildAt(j));
+                }
+            }
+        }
+    }
+
+    private void setupLazyScrollListeners() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return;
+
+        attachRowScrollListener(row1ScrollView, row1Container);
+        attachRowScrollListener(row2ScrollView, row2Container);
+        attachRowScrollListener(row3ScrollView, row3Container);
+        attachRowScrollListener(row4ScrollView, row4Container);
+        attachRowScrollListener(row5ScrollView, row5Container);
+
+        attachRowScrollListener(findViewById(R.id.discoverRow1ScrollView), discoverRow1Container);
+        attachRowScrollListener(findViewById(R.id.discoverRow2ScrollView), discoverRow2Container);
+        attachRowScrollListener(findViewById(R.id.discoverRow3ScrollView), discoverRow3Container);
+        attachRowScrollListener(findViewById(R.id.discoverRow4ScrollView), discoverRow4Container);
+
+        attachGridScrollListener(favoritesLayout, favoritesListContainer);
+        attachGridScrollListener(historyLayout, historyListContainer);
+        attachGridScrollListener(searchLayout, searchResultRowsContainer);
+        attachGridScrollListener(seeAllLayout, seeAllResultContainer);
+    }
+
+    private void attachRowScrollListener(final View scrollView, final LinearLayout container) {
+        if (scrollView == null || container == null) return;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            scrollView.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+                @Override
+                public void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX, int oldScrollY) {
+                    loadVisiblePostersInRow(scrollView, container);
+                }
+            });
+        }
+    }
+
+    private void attachGridScrollListener(final ScrollView scrollView, final LinearLayout container) {
+        if (scrollView == null || container == null) return;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            scrollView.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+                @Override
+                public void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX, int oldScrollY) {
+                    loadVisiblePostersInGrid(scrollView, container);
+                }
+            });
+        }
+    }
+
+    private void preloadAdjacentCards(View focusedCard) {
+        if (focusedCard == null || !(focusedCard.getParent() instanceof ViewGroup)) return;
+        ViewGroup parent = (ViewGroup) focusedCard.getParent();
+        int idx = parent.indexOfChild(focusedCard);
+        if (idx < 0) return;
+        for (int k = Math.max(0, idx - 2); k <= Math.min(parent.getChildCount() - 1, idx + 4); k++) {
+            triggerPosterLoadIfPending(parent.getChildAt(k));
+        }
+    }
+
+    private void updateDynamicBackdrop(final String imageUrl, final String movieTitle, final String movieDesc) {
+        if (isLowRamDevice || imageUrl == null || imageUrl.isEmpty() || imageUrl.equals(currentBackdropUrl)) {
+            return;
+        }
+
+        if (pendingBackdropRunnable != null) {
+            backdropHandler.removeCallbacks(pendingBackdropRunnable);
+        }
+
+        pendingBackdropRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || isDestroyed()) return;
+                currentBackdropUrl = imageUrl;
+                NetworkUtils.loadBlurredBackdrop(imageUrl, 16, new NetworkUtils.ImageCallback() {
+                    @Override
+                    public void onBitmapLoaded(final Bitmap blurred) {
+                        if (isFinishing() || isDestroyed()) return;
+                        if (blurred != null && !blurred.isRecycled() && appBackgroundImageView != null) {
+                            appBackgroundImageView.animate().cancel();
+                            appBackgroundImageView.setImageBitmap(blurred);
+                            appBackgroundImageView.setVisibility(View.VISIBLE);
+                            appBackgroundImageView.setAlpha(0.65f);
+                        }
+                    }
+                });
+            }
+        };
+        backdropHandler.postDelayed(pendingBackdropRunnable, 350);
+    }
+
+    private void setupFocusScale(final View view) {
+        setupFocusScale(view, null, null, null);
+    }
+
+    private void setupFocusScale(final View view, final String backdropUrl, final String movieName, final String movieDesc) {
+        view.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(final View v, boolean hasFocus) {
+                applyScale(v, hasFocus);
+                TextView titleTv = v.findViewById(R.id.movieTitle);
+                if (titleTv != null) {
+                    titleTv.setSelected(hasFocus);
+                }
+
+                if (v instanceof TextView) {
+                    TextView tv = (TextView) v;
+                    if (v == btnTabHome || v == btnTabDiscover || v == btnTabFavorites || v == btnTabHistory || v == btnTabAccount) {
+                        updateTabStyles();
+                    } else if (v == btnNavSourceKKPhim || v == btnNavSourceOPhim || v == btnNavSourceVSMOV || v == btnNavSourceNguonC) {
+                        updateNavSourceUI();
+                    } else if (v == btnHeroPlay || v == btnRetryHome) {
+                        tv.setTextColor(0xff111318);
+                    } else if (v == btnClearHistory) {
+                        tv.setTextColor(hasFocus ? 0xff111318 : 0xfff87171);
+                    } else {
+                        tv.setTextColor(hasFocus ? 0xff111318 : (tv.isSelected() ? 0xffffffff : 0xffd1d5db));
+                    }
+                }
+                if (hasFocus) {
+                    preloadAdjacentCards(v);
+                    if (backdropUrl != null && !backdropUrl.isEmpty()) {
+                        updateDynamicBackdrop(backdropUrl, movieName, movieDesc);
+                    }
+                    v.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                ScrollView activeScrollView = null;
+                                if (homeScrollView != null && homeScrollView.getVisibility() == View.VISIBLE) {
+                                    activeScrollView = homeScrollView;
+                                } else if (discoverLayout != null && discoverLayout.getVisibility() == View.VISIBLE) {
+                                    activeScrollView = discoverLayout;
+                                } else if (searchLayout != null && searchLayout.getVisibility() == View.VISIBLE) {
+                                    activeScrollView = searchLayout;
+                                } else if (favoritesLayout != null && favoritesLayout.getVisibility() == View.VISIBLE) {
+                                    activeScrollView = favoritesLayout;
+                                } else if (historyLayout != null && historyLayout.getVisibility() == View.VISIBLE) {
+                                    activeScrollView = historyLayout;
+                                } else if (seeAllLayout != null && seeAllLayout.getVisibility() == View.VISIBLE) {
+                                    activeScrollView = seeAllLayout;
+                                }
+
+                                if (activeScrollView != null) {
+                                    int[] viewLocation = new int[2];
+                                    v.getLocationOnScreen(viewLocation);
+                                    
+                                    int[] scrollLocation = new int[2];
+                                    activeScrollView.getLocationOnScreen(scrollLocation);
+                                    
+                                    float density = getResources().getDisplayMetrics().density;
+                                    int relativeTop = viewLocation[1] - scrollLocation[1];
+                                    int offset = (int) (96 * density);
+                                    int deltaY = relativeTop - offset;
+
+                                    // Skip micro-scroll jitter when moving horizontally within the same row
+                                    if (Math.abs(deltaY) > (int) (24 * density)) {
+                                        int targetScrollY = Math.max(0, activeScrollView.getScrollY() + deltaY);
+                                        if (activeVerticalScrollAnim != null) {
+                                            activeVerticalScrollAnim.cancel();
+                                        }
+                                        activeVerticalScrollAnim = android.animation.ObjectAnimator.ofInt(
+                                                activeScrollView, "scrollY", activeScrollView.getScrollY(), targetScrollY
+                                        );
+                                        activeVerticalScrollAnim.setDuration(180);
+                                        activeVerticalScrollAnim.setInterpolator(FOCUS_INTERPOLATOR);
+                                        activeVerticalScrollAnim.start();
+                                    }
+                                }
+                            } catch (Exception e) {
+                                e.printStackTrace();
+                            }
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    private static final android.view.animation.Interpolator FOCUS_INTERPOLATOR =
+            new android.view.animation.DecelerateInterpolator(1.6f);
+    private android.animation.ObjectAnimator activeVerticalScrollAnim = null;
+
+    private void applyScale(final View v, boolean hasFocus) {
+        if (v == null) return;
+        v.animate().cancel();
+        float targetScale = hasFocus ? 1.06f : 1.0f;
+        v.animate()
+            .scaleX(targetScale)
+            .scaleY(targetScale)
+            .setDuration(130)
+            .setInterpolator(FOCUS_INTERPOLATOR)
+            .withLayer()
+            .start();
+    }
+
+    private ArrayList<JSONObject> jsonArrayToArrayList(JSONArray jsonArray) {
+        ArrayList<JSONObject> list = new ArrayList<>();
+        if (jsonArray != null) {
+            for (int i = 0; i < jsonArray.length(); i++) {
+                try {
+                    list.add(jsonArray.getJSONObject(i));
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            }
+        }
+        return list;
+    }
+
+    public static boolean isTorrentMovie(JSONObject item) {
+        if (item == null) return false;
+        String source = item.optString("source", "").trim().toLowerCase();
+        String slug = item.optString("slug", "").trim().toLowerCase();
+        String thumb = item.optString("thumb_url", "").trim().toLowerCase();
+        String poster = item.optString("poster_url", "").trim().toLowerCase();
+        String imdbId = item.optString("imdb_id", item.optString("imdbId", "")).trim();
+
+        if ("tmdb".equals(source)
+                || "torrent".equals(source)
+                || "torrentio".equals(source)
+                || "stremio".equals(source)
+                || "real-debrid".equals(source)
+                || "rd".equals(source)) {
+            return true;
+        }
+        if (item.optBoolean("is_torrent", false)
+                || item.optBoolean("isTorrent", false)
+                || item.has("tmdb_id")
+                || item.has("tmdbId")
+                || !imdbId.isEmpty()) {
+            return true;
+        }
+        if (slug.startsWith("tmdb-")
+                || slug.startsWith("tmdb_")
+                || slug.matches("^tt\\d+$")
+                || slug.matches("^\\d+$")
+                || slug.matches("^(movie|tv)-\\d+$")) {
+            return true;
+        }
+        if (thumb.contains("image.tmdb.org")
+                || thumb.contains("themoviedb.org")
+                || poster.contains("image.tmdb.org")
+                || poster.contains("themoviedb.org")) {
+            return true;
+        }
+        JSONObject watchedEp = item.optJSONObject("watchedEpisode");
+        if (watchedEp != null) {
+            String epSlug = watchedEp.optString("slug", "").toLowerCase();
+            if (epSlug.contains("real-debrid")
+                    || epSlug.contains("torrentio")
+                    || epSlug.contains("magnet:")
+                    || epSlug.contains("rdeb.io")
+                    || epSlug.contains("stremio")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean belongsToCurrentSource(JSONObject item) {
+        if (item == null || isTorrentMovie(item)) return false;
+        String src = item.optString("source", "").trim().toLowerCase();
+        String thumb = item.optString("thumb_url", "").toLowerCase();
+        String poster = item.optString("poster_url", "").toLowerCase();
+
+        // Always hide legacy/removed OPhim items
+        if ("ophim".equals(src) || thumb.contains("ophim") || poster.contains("ophim")) {
+            return false;
+        }
+        // Infer source from image domain if missing
+        if (src.isEmpty()) {
+            if (thumb.contains("vsphim") || thumb.contains("vsmov") || poster.contains("vsphim") || poster.contains("vsmov")) {
+                src = "vsmov";
+            } else if (thumb.contains("nguonc") || poster.contains("nguonc")) {
+                src = "nguonc";
+            } else if (thumb.contains("phimapi") || poster.contains("phimapi")) {
+                src = "kkphim";
+            } else {
+                return false;
+            }
+        }
+        return homeSource != null && homeSource.equalsIgnoreCase(src);
+    }
+
+    private void loadFavorites() {
+        SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+        String favStr = prefs.getString("watchlist", "[]");
+        try {
+            JSONArray favArray = new JSONArray(favStr);
+            ArrayList<JSONObject> list = new ArrayList<>();
+            for (int i = 0; i < favArray.length(); i++) {
+                JSONObject item = favArray.getJSONObject(i);
+                if (belongsToCurrentSource(item)) {
+                    list.add(item);
+                }
+            }
+            populateSearchGrid(list, favoritesListContainer);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void loadHistory() {
+        SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+        String histStr = prefs.getString("history", "[]");
+        try {
+            JSONArray histArray = new JSONArray(histStr);
+            ArrayList<JSONObject> list = new ArrayList<>();
+            for (int i = 0; i < histArray.length(); i++) {
+                JSONObject item = histArray.getJSONObject(i);
+                if (belongsToCurrentSource(item)) {
+                    list.add(item);
+                }
+            }
+            populateSearchGrid(list, historyListContainer);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void showHistoryItemOptionsDialog(final JSONObject item, final String name, final String slug, final boolean isTorrent, final String itemSource, final String thumbUrl) {
+        String[] options = new String[] {
+            "Xem tiếp",
+            "Xóa khỏi lịch sử",
+            "Chi tiết phim"
+        };
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(MainActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+        builder.setTitle(name != null && !name.isEmpty() ? name : "Tùy chọn");
+        builder.setItems(options, new android.content.DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(android.content.DialogInterface dialog, int which) {
+                if (which == 0 || which == 2) {
+                    Intent intent = new Intent(MainActivity.this, DetailActivity.class);
+                    intent.putExtra("slug", slug);
+                    intent.putExtra("source", isTorrent ? "tmdb" : itemSource);
+                    if (isTorrent) {
+                        intent.putExtra("is_torrent", true);
+                        intent.putExtra("movie_name", name);
+                        intent.putExtra("poster_url", thumbUrl);
+                    }
+                    startActivity(intent);
+                    overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
+                } else if (which == 1) {
+                    removeSingleHistoryItem(slug);
+                }
+            }
+        });
+        builder.show();
+    }
+
+    private void removeSingleHistoryItem(String slugToRemove) {
+        if (slugToRemove == null || slugToRemove.isEmpty()) return;
+        try {
+            SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+            String histStr = prefs.getString("history", "[]");
+            JSONArray histArray = new JSONArray(histStr);
+            JSONArray newArray = new JSONArray();
+            for (int i = 0; i < histArray.length(); i++) {
+                JSONObject item = histArray.getJSONObject(i);
+                if (!slugToRemove.equals(item.optString("slug"))) {
+                    newArray.put(item);
+                }
+            }
+            prefs.edit().putString("history", newArray.toString()).apply();
+            FirebaseSyncManager.syncToCloud(MainActivity.this);
+            Toast.makeText(MainActivity.this, "Đã xóa khỏi lịch sử xem", Toast.LENGTH_SHORT).show();
+            // Refresh history screen, continue row, and hero banner
+            loadHistory();
+            loadHistoryRow();
+            updateDashboard();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void applyAppFont(TextView view, boolean isBold) {
+        if (view == null) return;
+        if (appFont != null) {
+            view.setTypeface(appFont, isBold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        } else {
+            view.setTypeface(null, isBold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        }
+    }
+
+    private void updateDashboard() {
+        // 1. Dynamic Greeting
+        java.util.Calendar calendar = java.util.Calendar.getInstance();
+        int hour = calendar.get(java.util.Calendar.HOUR_OF_DAY);
+        String greeting = "Chào buổi tối!";
+        if (hour >= 5 && hour < 12) {
+            greeting = "Chào buổi sáng!";
+        } else if (hour >= 12 && hour < 18) {
+            greeting = "Chào buổi chiều!";
+        }
+
+        // 2. Load statistics and last watched from Prefs based on active appMode
+        SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+        String histStr = prefs.getString("history", "[]");
+        
+        try {
+            JSONArray histArray = new JSONArray(histStr);
+            ArrayList<JSONObject> modeHist = new ArrayList<>();
+            for (int i = 0; i < histArray.length(); i++) {
+                JSONObject item = histArray.getJSONObject(i);
+                if (belongsToCurrentSource(item)) {
+                    modeHist.add(item);
+                }
+            }
+            
+            if (modeHist.size() > 0) {
+                // There is watch history for current mode, configure "XEM TIẾP"
+                final JSONObject lastWatched = modeHist.get(0);
+                final String lastSlug = lastWatched.getString("slug");
+                String lastName = lastWatched.getString("name");
+                String lastThumb = lastWatched.optString("thumb_url", "");
+                if (lastThumb.isEmpty()) {
+                    lastThumb = lastWatched.optString("poster_url", "");
+                }
+                final boolean isTorrent = isTorrentMovie(lastWatched);
+                final String itemSource = lastWatched.optString("source", isTorrent ? "tmdb" : homeSource);
+                final String finalThumb = lastThumb;
+                final String finalName = lastName;
+
+                JSONObject watchedEp = lastWatched.optJSONObject("watchedEpisode");
+                String epName = watchedEp != null ? watchedEp.optString("name", "") : lastWatched.optString("current_episode", "");
+                int savedEp = lastWatched.optInt("episode", 0);
+                int savedSeason = lastWatched.optInt("season", 0);
+
+                if (heroBadge != null) {
+                    heroBadge.setText("ĐANG XEM DỞ");
+                    heroBadge.setVisibility(View.VISIBLE);
+                }
+
+                heroTitle.setText(lastName);
+                
+                StringBuilder descBuilder = new StringBuilder();
+                if (!epName.isEmpty() && !isSingleMovieEpisode(lastWatched, epName)) {
+                    descBuilder.append(cleanEpisodeBadgeText(epName));
+                } else if (savedEp > 1) {
+                    descBuilder.append("Tập ").append(savedEp);
+                    if (savedSeason > 1) {
+                        descBuilder.append(" (Mùa ").append(savedSeason).append(")");
+                    }
+                } else {
+                    descBuilder.append("Đang xem dở");
+                }
+                descBuilder.append("  •  ").append(isTorrent ? "Torrent Cinema 4K UHD" : "Vietsub FHD");
+                heroDesc.setText(descBuilder.toString());
+
+                btnHeroPlay.setText("Xem tiếp ngay");
+                btnHeroPlay.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Intent intent = new Intent(MainActivity.this, DetailActivity.class);
+                        intent.putExtra("slug", lastSlug);
+                        intent.putExtra("source", itemSource);
+                        if (isTorrent) {
+                            intent.putExtra("is_torrent", true);
+                            intent.putExtra("movie_name", finalName);
+                            intent.putExtra("poster_url", finalThumb);
+                        }
+                        startActivity(intent);
+                        overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
+                    }
+                });
+
+                if (!lastThumb.isEmpty()) {
+                    NetworkUtils.loadBlurredBackdrop(lastThumb, 18, new NetworkUtils.ImageCallback() {
+                        @Override
+                        public void onBitmapLoaded(final Bitmap blurred) {
+                            if (isFinishing() || isDestroyed()) return;
+                            if (blurred != null && !blurred.isRecycled() && appBackgroundImageView != null) {
+                                appBackgroundImageView.setImageBitmap(blurred);
+                                appBackgroundImageView.setVisibility(View.VISIBLE);
+                                appBackgroundImageView.setAlpha(0.68f);
+                            }
+                        }
+                    });
+                }
+            } else {
+                // No history for current mode, show default intro
+                if (heroBadge != null) {
+                    heroBadge.setVisibility(View.GONE);
+                }
+                if ("torrent".equals(appMode)) {
+                    heroTitle.setText("Torrent Cinema 4K");
+                    heroDesc.setText("Kho phim chiếu rạp, TV Series quốc tế chất lượng cao từ TMDb & Stremio Real-Debrid.");
+                    btnHeroPlay.setText("Khám phá ngay");
+                } else {
+                    heroTitle.setText(greeting);
+                    heroDesc.setText("Chào mừng bạn trở lại với LyangMovie. Hôm nay bạn muốn xem phim gì nào?");
+                    btnHeroPlay.setText("Khám phá ngay");
+                }
+                btnHeroPlay.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (row1Container != null && row1Container.getChildCount() > 0) {
+                            row1Container.getChildAt(0).requestFocus();
+                        }
+                    }
+                });
+                if (imgHeroPoster != null) {
+                    imgHeroPoster.setVisibility(View.GONE);
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            if (heroBadge != null) {
+                heroBadge.setVisibility(View.GONE);
+            }
+            btnHeroPlay.setText("Khám phá ngay");
+            btnHeroPlay.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (row1Container != null && row1Container.getChildCount() > 0) {
+                        row1Container.getChildAt(0).requestFocus();
+                    }
+                }
+            });
+            if (imgHeroPoster != null) {
+                imgHeroPoster.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private void showModeSelectionDialog(final boolean isStartup) {
+        if (isFinishing() || isDestroyed()) return;
+        try {
+            View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_mode_selection, null);
+            final android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setView(dialogView)
+                    .setCancelable(!isStartup)
+                    .create();
+
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            }
+
+            View cardVietsub = dialogView.findViewById(R.id.cardModeVietsub);
+            View cardTorrent = dialogView.findViewById(R.id.cardModeTorrent);
+            final android.widget.CheckBox chkRemember = dialogView.findViewById(R.id.chkRememberMode);
+
+            setupFocusScale(cardVietsub);
+            setupFocusScale(cardTorrent);
+            setupFocusScale(chkRemember);
+
+            cardVietsub.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    appMode = "vietsub";
+                    SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+                    prefs.edit()
+                        .putString("app_mode", "vietsub")
+                        .putBoolean("remember_app_mode", chkRemember != null && chkRemember.isChecked())
+                        .apply();
+                    try { dialog.dismiss(); } catch (Exception ignored) {}
+                    updateModeUI();
+                    if (prefs.contains("api_source")) {
+                        homeSource = prefs.getString("api_source", "kkphim");
+                        updateNavSourceUI();
+                        loadHomeData();
+                    } else {
+                        showSourceSelectionDialog();
+                    }
+                }
+            });
+
+            cardTorrent.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    appMode = "torrent";
+                    SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+                    prefs.edit()
+                        .putString("app_mode", "torrent")
+                        .putBoolean("remember_app_mode", chkRemember != null && chkRemember.isChecked())
+                        .apply();
+                    try { dialog.dismiss(); } catch (Exception ignored) {}
+                    updateModeUI();
+                    loadHomeData();
+                }
+            });
+
+            if (!isFinishing() && !isDestroyed()) {
+                dialog.show();
+                if (cardVietsub != null) {
+                    cardVietsub.requestFocus();
+                }
+            }
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+    }
+
+    private void updateModeUI() {
+        appMode = "vietsub";
+        if (btnSwitchAppMode != null) {
+            btnSwitchAppMode.setVisibility(View.GONE);
+        }
+        if (sourceContainerLayout != null) {
+            if ("torrent".equals(appMode)) {
+                sourceContainerLayout.setVisibility(View.GONE);
+            } else {
+                sourceContainerLayout.setVisibility(View.VISIBLE);
+                if (txtSourceLabel != null) txtSourceLabel.setText("Nguồn phim:");
+                if (btnNavSourceKKPhim != null) btnNavSourceKKPhim.setVisibility(View.VISIBLE);
+                if (btnNavSourceOPhim != null) btnNavSourceOPhim.setVisibility(View.GONE);
+                if (btnNavSourceVSMOV != null) btnNavSourceVSMOV.setVisibility(View.VISIBLE);
+                if (btnNavSourceNguonC != null) btnNavSourceNguonC.setVisibility(View.VISIBLE);
+            }
+        }
+        if (btnTabDiscover != null) {
+            btnTabDiscover.setVisibility("torrent".equals(appMode) ? View.GONE : View.VISIBLE);
+        }
+        updateDashboard();
+        loadHistoryRow();
+    }
+
+    private void showSourceSelectionDialog() {
+        if (isFinishing() || isDestroyed()) return;
+        final String[] sources = {"KKPhim (Phong phú)", "VSMOV (Nguồn 4K/Bilingual)", "Nguồn C (Nguồn mở rộng)"};
+        final String[] sourceKeys = {"kkphim", "vsmov", "nguonc"};
+        
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+        builder.setTitle("CHỌN NGUỒN PHIM CHÍNH")
+               .setCancelable(false)
+               .setItems(sources, new android.content.DialogInterface.OnClickListener() {
+                   @Override
+                   public void onClick(android.content.DialogInterface dialog, int which) {
+                       homeSource = sourceKeys[which];
+                       
+                       // Lưu nguồn phim được chọn
+                       SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+                       prefs.edit().putString("api_source", homeSource).apply();
+                       isDiscoverDataLoaded = false;
+                       updateNavSourceUI();
+                       loadHomeData();
+                   }
+               });
+        builder.create().show();
+    }
+
+    private void switchHomeSource(String source) {
+        if (homeSource.equals(source)) return;
+        homeSource = source;
+        isDiscoverDataLoaded = false;
+        updateNavSourceUI();
+        updateDashboard();
+        loadHomeData();
+    }
+
+    private void updateNavSourceUI() {
+        if (btnNavSourceKKPhim != null) {
+            boolean sel = "kkphim".equals(homeSource);
+            btnNavSourceKKPhim.setSelected(sel);
+            btnNavSourceKKPhim.setTextColor(btnNavSourceKKPhim.isFocused() ? 0xff111318 : (sel ? 0xffffffff : 0xffcbd5e1));
+        }
+        if (btnNavSourceOPhim != null) {
+            btnNavSourceOPhim.setVisibility(View.GONE);
+        }
+        if (btnNavSourceVSMOV != null) {
+            boolean sel = "vsmov".equals(homeSource);
+            btnNavSourceVSMOV.setSelected(sel);
+            btnNavSourceVSMOV.setTextColor(btnNavSourceVSMOV.isFocused() ? 0xff111318 : (sel ? 0xffffffff : 0xffcbd5e1));
+        }
+        if (btnNavSourceNguonC != null) {
+            boolean sel = "nguonc".equals(homeSource);
+            btnNavSourceNguonC.setSelected(sel);
+            btnNavSourceNguonC.setTextColor(btnNavSourceNguonC.isFocused() ? 0xff111318 : (sel ? 0xffffffff : 0xffcbd5e1));
+        }
+    }
+
+    private void loadHistoryRow() {
+        row2Container.removeAllViews();
+        SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+        String histStr = prefs.getString("history", "[]");
+        try {
+            final JSONArray histArray = new JSONArray(histStr);
+            ArrayList<JSONObject> customItems = new ArrayList<>();
+            for (int i = 0; i < histArray.length(); i++) {
+                JSONObject item = histArray.getJSONObject(i);
+                if (belongsToCurrentSource(item)) {
+                    customItems.add(item);
+                }
+            }
+
+            if (customItems.isEmpty()) {
+                row2Title.setVisibility(View.GONE);
+                row2ScrollView.setVisibility(View.GONE);
+                
+                if (!isFirstLaunchFocusRequested) {
+                    isFirstLaunchFocusRequested = true;
+                    if (!"torrent".equals(appMode)) {
+                        btnNavSourceKKPhim.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                Button targetSourceBtn = "ophim".equals(homeSource) ? btnNavSourceOPhim : btnNavSourceKKPhim;
+                                if (targetSourceBtn != null) {
+                                    targetSourceBtn.requestFocus();
+                                }
+                            }
+                        });
+                    }
+                }
+            } else {
+                row2Title.setVisibility(View.VISIBLE);
+                row2ScrollView.setVisibility(View.VISIBLE);
+                row2Title.setText("Xem Tiếp");
+                
+                int limit = Math.min(customItems.size(), 10);
+                ArrayList<JSONObject> displayed = new ArrayList<>();
+                for (int i = 0; i < limit; i++) {
+                    displayed.add(customItems.get(i));
+                }
+                populateRowWithCustomItems(displayed, row2Container);
+
+                // Set dynamic blurred background from the first item
+                JSONObject firstItem = displayed.get(0);
+                String rawThumb = firstItem.optString("thumb_url", "");
+                if (rawThumb.isEmpty()) {
+                    rawThumb = firstItem.optString("poster_url", "");
+                }
+                boolean isTorrentItem = isTorrentMovie(firstItem);
+                final String itemSource = firstItem.optString("source", isTorrentItem ? "tmdb" : homeSource);
+                String cdnImage = firstItem.optString("cdnImage", "");
+                if (cdnImage.isEmpty()) {
+                    cdnImage = "kkphim".equals(itemSource) ? "https://phimimg.com" : "https://img.ophim.live";
+                }
+                if (cdnImage.endsWith("/")) {
+                    cdnImage = cdnImage.substring(0, cdnImage.length() - 1);
+                }
+                if (!rawThumb.isEmpty() && !rawThumb.startsWith("http")) {
+                    if (rawThumb.startsWith("/")) {
+                        rawThumb = cdnImage + rawThumb;
+                    } else if (rawThumb.startsWith("upload")) {
+                        rawThumb = cdnImage + "/" + rawThumb;
+                    } else {
+                        rawThumb = cdnImage + "/uploads/movies/" + rawThumb;
+                    }
+                }
+                final String bgUrl = rawThumb;
+                if (!bgUrl.isEmpty()) {
+                    NetworkUtils.loadBlurredBackdrop(bgUrl, 20, new NetworkUtils.ImageCallback() {
+                        @Override
+                        public void onBitmapLoaded(final Bitmap blurred) {
+                            if (isFinishing() || isDestroyed()) return;
+                            if (blurred != null && !blurred.isRecycled() && appBackgroundImageView != null) {
+                                appBackgroundImageView.setImageBitmap(blurred);
+                                appBackgroundImageView.setVisibility(View.VISIBLE);
+                                appBackgroundImageView.setAlpha(0.65f);
+                            }
+                        }
+                    });
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            row2Title.setVisibility(View.GONE);
+            row2ScrollView.setVisibility(View.GONE);
+        }
+    }
+
+    private void loadHomeData() {
+        NetworkUtils.clearPendingImageLoads();
+        if (homeErrorLayout != null) {
+            homeErrorLayout.setVisibility(View.GONE);
+        }
+        progressBar.setVisibility(View.VISIBLE);
+        row1Container.removeAllViews();
+        row2Container.removeAllViews();
+        row3Container.removeAllViews();
+        row4Container.removeAllViews();
+        row5Container.removeAllViews();
+
+        loadHistoryRow();
+
+        row3Title.setVisibility(View.GONE);
+        row3ScrollView.setVisibility(View.GONE);
+        row4Title.setVisibility(View.GONE);
+        row4ScrollView.setVisibility(View.GONE);
+        row5Title.setVisibility(View.GONE);
+        row5ScrollView.setVisibility(View.GONE);
+
+        final int sessionId = ++currentHomeLoadSessionId;
+        final int[] completedRequests = {0};
+        final int totalRequests = 4;
+
+        final Runnable checkFinish = new Runnable() {
+            @Override
+            public void run() {
+                completedRequests[0]++;
+                if (completedRequests[0] >= totalRequests) {
+                    if (sessionId == currentHomeLoadSessionId) {
+                        progressBar.setVisibility(View.GONE);
+                        boolean hasItems = (row1Container != null && row1Container.getChildCount() > 0)
+                                        || (row3Container != null && row3Container.getChildCount() > 0)
+                                        || (row4Container != null && row4Container.getChildCount() > 0)
+                                        || (row5Container != null && row5Container.getChildCount() > 0);
+                        if (!hasItems) {
+                            if (homeErrorLayout != null) {
+                                homeErrorLayout.setVisibility(View.VISIBLE);
+                                if (btnRetryHome != null) {
+                                    btnRetryHome.requestFocus();
+                                }
+                            }
+                        } else {
+                            if (homeErrorLayout != null) {
+                                homeErrorLayout.setVisibility(View.GONE);
+                            }
+                        }
+                    }
+                }
+            }
+        };
+
+        if ("torrent".equals(appMode)) {
+            row1Title.setVisibility(View.VISIBLE);
+            row1Title.setText("PHIM THỊNH HÀNH (TRENDING)");
+            row1Title.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_trending_fire, 0, 0, 0);
+            row3Title.setVisibility(View.VISIBLE);
+            row3ScrollView.setVisibility(View.VISIBLE);
+            row3Title.setText("PHIM CHIẾU RẠP MỚI NHẤT");
+            row3Title.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_movie_sm, 0, 0, 0);
+            row4Title.setVisibility(View.VISIBLE);
+            row4ScrollView.setVisibility(View.VISIBLE);
+            row4Title.setText("TOP PHIM ĐIỂM CAO (IMDb)");
+            row4Title.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_star_top, 0, 0, 0);
+            row5Title.setVisibility(View.VISIBLE);
+            row5ScrollView.setVisibility(View.VISIBLE);
+            row5Title.setText("PHIM BỘ & TV SERIES HOT");
+            row5Title.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_tv_series, 0, 0, 0);
+
+            TMDbUtils.fetchTrending(new TMDbUtils.TMDbCallback() {
+                @Override
+                public void onSuccess(ArrayList<JSONObject> items) {
+                    if (sessionId == currentHomeLoadSessionId) {
+                        populateRowWithCustomItems(items, row1Container);
+                        checkFinish.run();
+                    }
+                }
+                @Override
+                public void onError(Exception e) {
+                    checkFinish.run();
+                }
+            });
+
+            TMDbUtils.fetchNowPlaying(new TMDbUtils.TMDbCallback() {
+                @Override
+                public void onSuccess(ArrayList<JSONObject> items) {
+                    if (sessionId == currentHomeLoadSessionId) {
+                        populateRowWithCustomItems(items, row3Container);
+                        checkFinish.run();
+                    }
+                }
+                @Override
+                public void onError(Exception e) {
+                    checkFinish.run();
+                }
+            });
+
+            TMDbUtils.fetchTopRated(new TMDbUtils.TMDbCallback() {
+                @Override
+                public void onSuccess(ArrayList<JSONObject> items) {
+                    if (sessionId == currentHomeLoadSessionId) {
+                        populateRowWithCustomItems(items, row4Container);
+                        checkFinish.run();
+                    }
+                }
+                @Override
+                public void onError(Exception e) {
+                    checkFinish.run();
+                }
+            });
+
+            TMDbUtils.fetchPopularTV(new TMDbUtils.TMDbCallback() {
+                @Override
+                public void onSuccess(ArrayList<JSONObject> items) {
+                    if (sessionId == currentHomeLoadSessionId) {
+                        populateRowWithCustomItems(items, row5Container);
+                        checkFinish.run();
+                    }
+                }
+                @Override
+                public void onError(Exception e) {
+                    checkFinish.run();
+                }
+            });
+            return;
+        }
+
+        // Restore Vietsub editorial section titles (clean typography, no leading icons)
+        row1Title.setText("Phim Mới Cập Nhật");
+        row1Title.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0);
+        row3Title.setText("Bảng Xếp Hạng Phim Bộ");
+        row3Title.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0);
+        row5Title.setText("Bảng Xếp Hạng Phim Lẻ");
+        row5Title.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0);
+        row4Title.setText("Bảng Xếp Hạng Anime");
+        row4Title.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0);
+
+        String urlRow1, urlRow3, urlRow4, urlRow5;
+        
+        if ("nguonc".equals(homeSource)) {
+            urlRow1 = "https://phim.nguonc.com/api/films/phim-moi-cap-nhat?page=1";
+            urlRow3 = "https://phim.nguonc.com/api/films/danh-sach/phim-bo?page=1";
+            urlRow5 = "https://phim.nguonc.com/api/films/danh-sach/phim-le?page=1";
+            urlRow4 = "https://phim.nguonc.com/api/films/danh-sach/tv-shows?page=1";
+        } else if ("vsmov".equals(homeSource)) {
+            urlRow1 = "https://vsmov.com/api/danh-sach/phim-moi-cap-nhat?page=1";
+            urlRow3 = "https://vsmov.com/api/danh-sach/phim-bo?page=1";
+            urlRow5 = "https://vsmov.com/api/danh-sach/phim-le?page=1";
+            urlRow4 = "https://vsmov.com/api/the-loai/hoat-hinh?page=1";
+        } else if ("kkphim".equals(homeSource)) {
+            urlRow1 = "https://phimapi.com/danh-sach/phim-moi-cap-nhat?page=1";
+            urlRow3 = "https://phimapi.com/v1/api/danh-sach/phim-bo?page=1";
+            urlRow5 = "https://phimapi.com/v1/api/danh-sach/phim-le?page=1";
+            urlRow4 = "https://phimapi.com/v1/api/danh-sach/hoat-hinh?page=1";
+        } else {
+            urlRow1 = "https://ophim1.com/danh-sach/phim-moi-cap-nhat?page=1";
+            urlRow3 = "https://ophim1.com/v1/api/danh-sach/phim-bo?page=1";
+            urlRow5 = "https://ophim1.com/v1/api/danh-sach/phim-le?page=1";
+            urlRow4 = "https://ophim1.com/v1/api/danh-sach/hoat-hinh?page=1";
+        }
+
+        // Row 1: Phim mới cập nhật
+        NetworkUtils.fetchJson(urlRow1, new NetworkUtils.Callback<String>() {
+            @Override
+            public void onSuccess(String result) {
+                if (isFinishing() || isDestroyed()) return;
+                if (sessionId == currentHomeLoadSessionId) {
+                    populateRow(result, row1Container, homeSource);
+                }
+                checkFinish.run();
+            }
+            @Override
+            public void onFailure(Exception e) {
+                if (isFinishing() || isDestroyed()) return;
+                if (sessionId == currentHomeLoadSessionId) {
+                    Toast.makeText(MainActivity.this, "Lỗi tải phim mới", Toast.LENGTH_SHORT).show();
+                }
+                checkFinish.run();
+            }
+        });
+
+        // Row 3: Phim bộ
+        NetworkUtils.fetchJson(urlRow3, new NetworkUtils.Callback<String>() {
+            @Override
+            public void onSuccess(String result) {
+                if (isFinishing() || isDestroyed()) return;
+                if (sessionId == currentHomeLoadSessionId) {
+                    populateRankingRow(result, row3Container, homeSource);
+                    row3Title.setVisibility(View.VISIBLE);
+                    row3ScrollView.setVisibility(View.VISIBLE);
+                }
+                checkFinish.run();
+            }
+            @Override
+            public void onFailure(Exception e) {
+                if (isFinishing() || isDestroyed()) return;
+                checkFinish.run();
+            }
+        });
+
+        // Row 5: Phim lẻ
+        NetworkUtils.fetchJson(urlRow5, new NetworkUtils.Callback<String>() {
+            @Override
+            public void onSuccess(String result) {
+                if (isFinishing() || isDestroyed()) return;
+                if (sessionId == currentHomeLoadSessionId) {
+                    populateRankingRow(result, row5Container, homeSource);
+                    row5Title.setVisibility(View.VISIBLE);
+                    row5ScrollView.setVisibility(View.VISIBLE);
+                }
+                checkFinish.run();
+            }
+            @Override
+            public void onFailure(Exception e) {
+                if (isFinishing() || isDestroyed()) return;
+                checkFinish.run();
+            }
+        });
+
+        // Row 4: Anime
+        NetworkUtils.fetchJson(urlRow4, new NetworkUtils.Callback<String>() {
+            @Override
+            public void onSuccess(String result) {
+                if (isFinishing() || isDestroyed()) return;
+                if (sessionId == currentHomeLoadSessionId) {
+                    populateRankingRow(result, row4Container, homeSource);
+                    row4Title.setVisibility(View.VISIBLE);
+                    row4ScrollView.setVisibility(View.VISIBLE);
+                }
+                checkFinish.run();
+            }
+            @Override
+            public void onFailure(Exception e) {
+                if (isFinishing() || isDestroyed()) return;
+                checkFinish.run();
+            }
+        });
+    }
+
+    private void populateRankingRow(String jsonResult, LinearLayout container, final String source) {
+        try {
+            JSONObject root = new JSONObject(jsonResult);
+            JSONObject data = root.optJSONObject("data");
+            JSONArray items;
+            String cdnImage = "";
+            
+            if (data != null) {
+                items = data.getJSONArray("items");
+                cdnImage = data.optString("APP_DOMAIN_CDN_IMAGE", "");
+            } else {
+                items = root.getJSONArray("items");
+                cdnImage = root.optString("APP_DOMAIN_CDN_IMAGE", "");
+            }
+            
+            if (cdnImage.isEmpty()) {
+                if ("kkphim".equals(source)) {
+                    cdnImage = "https://phimimg.com";
+                } else if ("vsmov".equals(source)) {
+                    cdnImage = "https://nguon.vsphim.com/storage/images";
+                } else {
+                    cdnImage = "https://img.ophim.live";
+                }
+            }
+            if (cdnImage.endsWith("/")) {
+                cdnImage = cdnImage.substring(0, cdnImage.length() - 1);
+            }
+            
+            LayoutInflater inflater = LayoutInflater.from(this);
+            int limit = Math.min(items.length(), 9);
+            for (int i = 0; i < limit; i++) {
+                JSONObject item = items.getJSONObject(i);
+                final String name = item.getString("name");
+                final String slug = item.getString("slug");
+                
+                String rawThumb;
+                if ("ophim".equals(source) || "vsmov".equals(source)) {
+                    rawThumb = item.optString("thumb_url", "");
+                    if (rawThumb.isEmpty()) {
+                        rawThumb = item.optString("poster_url", "");
+                    }
+                } else {
+                    rawThumb = item.optString("poster_url", "");
+                    if (rawThumb.isEmpty()) {
+                        rawThumb = item.optString("thumb_url", "");
+                    }
+                }
+                if (!rawThumb.startsWith("http")) {
+                    if (rawThumb.startsWith("/")) {
+                        rawThumb = cdnImage + rawThumb;
+                    } else if (rawThumb.startsWith("upload")) {
+                        rawThumb = cdnImage + "/" + rawThumb;
+                    } else {
+                        rawThumb = cdnImage + "/uploads/movies/" + rawThumb;
+                    }
+                }
+                final String thumbUrl = rawThumb;
+                
+                View card = inflater.inflate(R.layout.item_ranking, container, false);
+                TextView txtRank = card.findViewById(R.id.rankingNumber);
+                TextView txtTitle = card.findViewById(R.id.movieTitle);
+                ImageView poster = card.findViewById(R.id.moviePoster);
+                
+                String rankStr = String.valueOf(i + 1);
+                txtRank.setText(rankStr);
+                if (rankStr.length() > 1) {
+                    txtRank.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 85f);
+                } else {
+                    txtRank.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 120f);
+                }
+                txtTitle.setText(name);
+                bindLazyPoster(poster, thumbUrl, i < INITIAL_EAGER_ROW_POSTERS);
+                
+                card.setFocusable(true);
+                card.setClickable(true);
+                setupFocusScale(card, thumbUrl, name, "");
+                
+                card.setId(View.generateViewId());
+                if (i == 0) {
+                    card.setNextFocusLeftId(R.id.btnTabHome);
+                }
+                if (i == limit - 1) {
+                    card.setNextFocusRightId(card.getId());
+                }
+                
+                card.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Intent intent = new Intent(MainActivity.this, DetailActivity.class);
+                        intent.putExtra("slug", slug);
+                        intent.putExtra("source", source);
+                        startActivity(intent);
+                        overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
+                    }
+                });
+                
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                        (int) (200 * getResources().getDisplayMetrics().density),
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+                params.setMargins(0, 0, (int) (16 * getResources().getDisplayMetrics().density), 0);
+                card.setLayoutParams(params);
+                
+                container.addView(card);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void populateRow(String jsonResult, LinearLayout container, final String source) {
+        try {
+            JSONObject root = new JSONObject(jsonResult);
+            JSONArray items;
+            
+            if (root.has("data") && root.getJSONObject("data").has("items")) {
+                items = root.getJSONObject("data").getJSONArray("items");
+            } else {
+                items = root.getJSONArray("items");
+            }
+            
+            LayoutInflater inflater = LayoutInflater.from(this);
+            int limit = Math.min(items.length(), 20);
+            boolean suggestionsAdded = false;
+
+            for (int i = 0; i < limit; i++) {
+                JSONObject item = items.getJSONObject(i);
+                final String name = item.getString("name");
+                final String slug = item.getString("slug");
+                
+                String rawThumb;
+                if ("ophim".equals(source) || "vsmov".equals(source)) {
+                    rawThumb = item.optString("thumb_url", "");
+                    if (rawThumb.isEmpty()) {
+                        rawThumb = item.optString("poster_url", "");
+                    }
+                } else {
+                    rawThumb = item.optString("poster_url", "");
+                    if (rawThumb.isEmpty()) {
+                        rawThumb = item.optString("thumb_url", "");
+                    }
+                }
+                if (!rawThumb.startsWith("http")) {
+                    if ("kkphim".equals(source)) {
+                        rawThumb = "https://phimimg.com/uploads/movies/" + rawThumb;
+                    } else if ("vsmov".equals(source)) {
+                        rawThumb = "https://nguon.vsphim.com/storage/images/" + rawThumb;
+                    } else if ("ophim".equals(source)) {
+                        rawThumb = "https://img.ophim.live/uploads/movies/" + rawThumb;
+                    }
+                }
+                final String thumbUrl = rawThumb;
+
+                // Inflate native movie card
+                View card = inflater.inflate(R.layout.item_movie, container, false);
+                ImageView poster = card.findViewById(R.id.moviePoster);
+                TextView title = card.findViewById(R.id.movieTitle);
+
+                title.setText(name);
+                if (name != null && suggestionsList != null && !suggestionsList.contains(name)) {
+                    suggestionsList.add(name);
+                    suggestionsAdded = true;
+                }
+                bindLazyPoster(poster, thumbUrl, i < INITIAL_EAGER_ROW_POSTERS);
+
+                if (i == 0 && container == row1Container && (appBackgroundImageView == null || appBackgroundImageView.getVisibility() != View.VISIBLE)) {
+                    if (!thumbUrl.isEmpty()) {
+                        NetworkUtils.loadBlurredBackdrop(thumbUrl, 20, new NetworkUtils.ImageCallback() {
+                            @Override
+                            public void onBitmapLoaded(final Bitmap blurred) {
+                                if (isFinishing() || isDestroyed()) return;
+                                if (blurred != null && !blurred.isRecycled() && appBackgroundImageView != null) {
+                                    appBackgroundImageView.setImageBitmap(blurred);
+                                    appBackgroundImageView.setVisibility(View.VISIBLE);
+                                    appBackgroundImageView.setAlpha(0.65f);
+                                }
+                            }
+                        });
+                    }
+                }
+
+                // Enable focus state highlight natively
+                card.setFocusable(true);
+                card.setClickable(true);
+                setupFocusScale(card, thumbUrl, name, "");
+
+                card.setId(View.generateViewId());
+                if (i == 0) {
+                    card.setNextFocusLeftId(R.id.btnTabHome);
+                }
+                if (i == limit - 1) {
+                    card.setNextFocusRightId(card.getId());
+                }
+
+                card.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Intent intent = new Intent(MainActivity.this, DetailActivity.class);
+                        intent.putExtra("slug", slug);
+                        intent.putExtra("source", source);
+                        startActivity(intent);
+                        overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
+                    }
+                });
+
+                // Spacing between cards (closer layout)
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                        (int) (132 * getResources().getDisplayMetrics().density),
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+                params.setMargins(0, 0, (int) (8 * getResources().getDisplayMetrics().density), 0);
+                card.setLayoutParams(params);
+
+                container.addView(card);
+            }
+            if (suggestionsAdded && suggestionAdapter != null) {
+                suggestionAdapter.notifyDataSetChanged();
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private String cleanEpisodeBadgeText(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return "";
+        String s = raw.trim();
+        // If already nicely formatted
+        if (s.startsWith("Tập ") || s.startsWith("Mùa ") || s.equalsIgnoreCase("Full") || s.equals("4K HDR") || s.equals("1080p") || s.equals("720p")) {
+            return s;
+        }
+
+        // Try regex matching SxxExx or Exx
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)S(\\d+)E(\\d+)").matcher(s);
+        if (m.find()) {
+            int season = Integer.parseInt(m.group(1));
+            int ep = Integer.parseInt(m.group(2));
+            return "Tập " + ep + " (Mùa " + season + ")";
+        }
+        java.util.regex.Matcher m2 = java.util.regex.Pattern.compile("(?i)E(?:p)?(?:isode)?\\.?\\s*(\\d+)").matcher(s);
+        if (m2.find()) {
+            return "Tập " + Integer.parseInt(m2.group(1));
+        }
+        java.util.regex.Matcher m3 = java.util.regex.Pattern.compile("(?i)S(?:eason)?\\.?\\s*(\\d+)").matcher(s);
+        if (m3.find()) {
+            return "Mùa " + Integer.parseInt(m3.group(1));
+        }
+
+        // If contains resolution keywords
+        if (s.toLowerCase().contains("4k") || s.toLowerCase().contains("2160p")) {
+            return "4K HDR";
+        }
+        if (s.toLowerCase().contains("1080p")) {
+            return "1080p";
+        }
+        if (s.toLowerCase().contains("720p")) {
+            return "720p";
+        }
+
+        String lower = s.toLowerCase();
+        if (!lower.startsWith("tập") && !lower.startsWith("ep") && !lower.startsWith("tâp") && !lower.startsWith("tap")) {
+            return "Tập " + s;
+        }
+        return s;
+    }
+
+    private boolean isSingleMovieEpisode(JSONObject item, String epName) {
+        if (item != null) {
+            String type = item.optString("type", "").trim().toLowerCase();
+            if ("single".equals(type) || "movie".equals(type)) return true;
+            String currEp = item.optString("current_episode", item.optString("episode_current", "")).trim().toLowerCase();
+            if (currEp.equals("full") || currEp.startsWith("full ") || currEp.contains("full hd")) return true;
+        }
+        if (epName == null) return true;
+        String clean = epName.trim().toLowerCase();
+        return clean.isEmpty()
+                || clean.equals("full")
+                || clean.startsWith("full ")
+                || clean.equals("hd")
+                || clean.equals("fhd")
+                || clean.equals("1")
+                || clean.equals("01")
+                || clean.equals("tập 1")
+                || clean.equals("tập 01")
+                || clean.equals("ep 1")
+                || clean.equals("ep 01")
+                || clean.equals("vietsub")
+                || clean.equals("thuyết minh")
+                || clean.equals("lồng tiếng");
+    }
+
+    private void populateRowWithCustomItems(ArrayList<JSONObject> customItems, LinearLayout container) {
+        try {
+            LayoutInflater inflater = LayoutInflater.from(this);
+            for (int i = 0; i < customItems.size(); i++) {
+                JSONObject item = customItems.get(i);
+                final String name = item.optString("name", item.optString("origin_name", ""));
+                final String slug = item.optString("slug", "");
+                final String thumbUrl = item.optString("thumb_url", item.optString("poster_url", ""));
+                String itemSource = item.optString("source", homeSource);
+                if ("nguonc".equals(itemSource)) {
+                    itemSource = homeSource;
+                }
+                final String source = itemSource;
+
+                // Inflate native movie card
+                View card = inflater.inflate(R.layout.item_movie, container, false);
+                ImageView poster = card.findViewById(R.id.moviePoster);
+                TextView title = card.findViewById(R.id.movieTitle);
+                TextView badge = card.findViewById(R.id.movieEpisodeBadge);
+
+                title.setText(name);
+                bindLazyPoster(poster, thumbUrl, i < INITIAL_EAGER_ROW_POSTERS);
+
+                // Set up group badge if applicable
+                final boolean isGroup = item.optBoolean("isGroup", false);
+                final String partsJson = item.optString("parts_json", "");
+                if (isGroup) {
+                    if (badge != null) {
+                        badge.setVisibility(View.VISIBLE);
+                        badge.setText(item.optString("badgeText", ""));
+                        badge.setBackground(null);
+                        badge.setTextColor(0xff00f076);
+                    }
+                } else if (item.has("watchedEpisode")) {
+                    JSONObject watchedEp = item.optJSONObject("watchedEpisode");
+                    boolean isTV = item.optBoolean("is_tv", false) || item.optInt("season", 0) > 0 || (watchedEp != null && watchedEp.optInt("season", 0) > 0);
+                    boolean isTorrent = isTorrentMovie(item);
+                    String epName = watchedEp != null ? watchedEp.optString("name", "") : "";
+                    boolean isSingleMovie = (!isTV && isTorrent) || isSingleMovieEpisode(item, epName);
+
+                    if (isSingleMovie) {
+                        if (badge != null) {
+                            badge.setVisibility(View.GONE);
+                        }
+                    } else if (watchedEp != null && badge != null) {
+                        String cleanText = cleanEpisodeBadgeText(epName);
+                        if (!cleanText.isEmpty()) {
+                            badge.setVisibility(View.VISIBLE);
+                            badge.setText(cleanText);
+                            badge.setBackground(null);
+                            badge.setTextColor(0xff00f076);
+                        } else {
+                            badge.setVisibility(View.GONE);
+                        }
+                    } else if (badge != null) {
+                        badge.setVisibility(View.GONE);
+                    }
+                } else {
+                    if (badge != null) {
+                        badge.setVisibility(View.GONE);
+                    }
+                }
+
+                card.setFocusable(true);
+                card.setClickable(true);
+                setupFocusScale(card, thumbUrl, name, "");
+                card.setNextFocusUpId(R.id.searchEditText);
+
+                card.setId(View.generateViewId());
+                if (i == 0) {
+                    card.setNextFocusLeftId(R.id.btnTabHome);
+                }
+                if (i == customItems.size() - 1) {
+                    card.setNextFocusRightId(card.getId());
+                }
+
+                final boolean isTorrent = isTorrentMovie(item);
+                card.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (isGroup) {
+                            showPartsSelectionDialog(name, partsJson, source);
+                        } else {
+                            Intent intent = new Intent(MainActivity.this, DetailActivity.class);
+                            intent.putExtra("slug", slug);
+                            intent.putExtra("source", isTorrent ? "tmdb" : source);
+                            if (isTorrent) {
+                                intent.putExtra("is_torrent", true);
+                                intent.putExtra("movie_name", name);
+                                intent.putExtra("poster_url", thumbUrl);
+                            }
+                            startActivity(intent);
+                            overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
+                        }
+                    }
+                });
+
+                if (item.has("watchedEpisode") || container == row2Container) {
+                    card.setLongClickable(true);
+                    card.setOnLongClickListener(new View.OnLongClickListener() {
+                        @Override
+                        public boolean onLongClick(View v) {
+                            showHistoryItemOptionsDialog(item, name, slug, isTorrent, source, thumbUrl);
+                            return true;
+                        }
+                    });
+                }
+
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                        (int) (132 * getResources().getDisplayMetrics().density),
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+                params.setMargins(0, 0, (int) (8 * getResources().getDisplayMetrics().density), 0);
+                card.setLayoutParams(params);
+
+                container.addView(card);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private String cleanMovieName(String name) {
+        if (name == null) return "";
+        String cleaned = name;
+        // Regex to strip endings like " Phần X", " Season X", " SSX", " Part X", " PX", " P.X", " Tập X" case-insensitive
+        cleaned = cleaned.replaceAll("(?i)\\s+(phần|tập|season|part|ss|p|p\\.)\\s*\\d+.*", "");
+        cleaned = cleaned.replaceAll("(?i)\\s+ss\\d+.*", "");
+        cleaned = cleaned.replaceAll("(?i)\\s+p\\d+.*", "");
+        cleaned = cleaned.trim();
+        return cleaned;
+    }
+
+    private void showPartsSelectionDialog(String groupTitle, String partsJsonStr, final String source) {
+        try {
+            final JSONArray partsArray = new JSONArray(partsJsonStr);
+            String[] partNames = new String[partsArray.length()];
+            for (int i = 0; i < partsArray.length(); i++) {
+                partNames[i] = partsArray.getJSONObject(i).getString("name");
+            }
+
+            android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+            builder.setTitle(groupTitle.toUpperCase());
+            builder.setItems(partNames, new android.content.DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(android.content.DialogInterface dialog, int which) {
+                    try {
+                        JSONObject selectedPart = partsArray.getJSONObject(which);
+                        Intent intent = new Intent(MainActivity.this, DetailActivity.class);
+                        intent.putExtra("slug", selectedPart.getString("slug"));
+                        intent.putExtra("source", source);
+                        startActivity(intent);
+                        overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                }
+            });
+            builder.show();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void hideKeyboard() {
+        View view = getCurrentFocus();
+        if (view == null) {
+            view = searchEditText;
+        }
+        if (view != null) {
+            android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
+            }
+            view.clearFocus();
+        }
+        if (btnTabSearch != null) {
+            btnTabSearch.requestFocus();
+        }
+    }
+
+    private void performSearch(final String keyword) {
+        hideKeyboard();
+        progressBar.setVisibility(View.VISIBLE);
+        if (searchResultTitle != null) {
+            searchResultTitle.setText("Kết quả tìm kiếm cho: \"" + keyword + "\"");
+        }
+
+        if ("torrent".equals(appMode)) {
+            searchResultRowsContainer.removeAllViews();
+            TMDbUtils.searchMulti(keyword, new TMDbUtils.TMDbCallback() {
+                @Override
+                public void onSuccess(ArrayList<JSONObject> items) {
+                    progressBar.setVisibility(View.GONE);
+                    if (items.isEmpty()) {
+                        Toast.makeText(MainActivity.this, "Không tìm thấy kết quả Torrent", Toast.LENGTH_SHORT).show();
+                    } else {
+                        populateSearchGrid(items, searchResultRowsContainer);
+                    }
+                }
+                @Override
+                public void onError(Exception e) {
+                    progressBar.setVisibility(View.GONE);
+                    Toast.makeText(MainActivity.this, "Lỗi tìm kiếm TMDb", Toast.LENGTH_SHORT).show();
+                }
+            });
+            return;
+        }
+
+        final int searchSessionId = ++currentSearchSessionId;
+        final ArrayList<JSONObject> combinedResults = new ArrayList<>();
+        
+        String url;
+        if ("nguonc".equals(homeSource)) {
+            try {
+                url = "https://phim.nguonc.com/api/films/search?keyword=" + URLEncoder.encode(keyword, "UTF-8");
+            } catch (UnsupportedEncodingException e) {
+                url = "https://phim.nguonc.com/api/films/search?keyword=" + keyword;
+            }
+        } else if ("vsmov".equals(homeSource)) {
+            try {
+                url = "https://vsmov.com/api/tim-kiem?keyword=" + URLEncoder.encode(keyword, "UTF-8");
+            } catch (UnsupportedEncodingException e) {
+                url = "https://vsmov.com/api/tim-kiem?keyword=" + keyword;
+            }
+        } else if ("kkphim".equals(homeSource)) {
+            try {
+                url = "https://phimapi.com/v1/api/tim-kiem?keyword=" + URLEncoder.encode(keyword, "UTF-8");
+            } catch (UnsupportedEncodingException e) {
+                url = "https://phimapi.com/v1/api/tim-kiem?keyword=" + keyword;
+            }
+        } else {
+            try {
+                url = "https://ophim1.com/v1/api/tim-kiem?keyword=" + URLEncoder.encode(keyword, "UTF-8");
+            } catch (UnsupportedEncodingException e) {
+                url = "https://ophim1.com/v1/api/tim-kiem?keyword=" + keyword;
+            }
+        }
+
+        NetworkUtils.fetchJson(url, new NetworkUtils.Callback<String>() {
+            @Override
+            public void onSuccess(String result) {
+                if (searchSessionId != currentSearchSessionId) return;
+                progressBar.setVisibility(View.GONE);
+                try {
+                    JSONObject root = new JSONObject(result);
+                    JSONArray items;
+                    if ("nguonc".equals(homeSource) || "vsmov".equals(homeSource)) {
+                        items = root.getJSONArray("items");
+                    } else {
+                        JSONObject data = root.getJSONObject("data");
+                        items = data.getJSONArray("items");
+                    }
+
+                    java.util.LinkedHashMap<String, java.util.ArrayList<JSONObject>> groups = new java.util.LinkedHashMap<>();
+                    
+                    for (int i = 0; i < items.length(); i++) {
+                        JSONObject item = items.getJSONObject(i);
+                        String name = item.getString("name");
+                        String cleanedName = cleanMovieName(name);
+                        
+                        if (!groups.containsKey(cleanedName)) {
+                            groups.put(cleanedName, new java.util.ArrayList<JSONObject>());
+                        }
+                        groups.get(cleanedName).add(item);
+                    }
+
+                    for (java.util.Map.Entry<String, java.util.ArrayList<JSONObject>> entry : groups.entrySet()) {
+                        String cleanedName = entry.getKey();
+                        java.util.ArrayList<JSONObject> groupItems = entry.getValue();
+                        
+                        if (groupItems.size() == 1) {
+                            JSONObject item = groupItems.get(0);
+                            JSONObject customItem = new JSONObject();
+                            customItem.put("name", item.getString("name"));
+                            customItem.put("slug", item.getString("slug"));
+                            
+                            String thumb;
+                            if ("ophim".equals(homeSource) || "vsmov".equals(homeSource)) {
+                                thumb = item.optString("thumb_url", "");
+                                if (thumb.isEmpty()) {
+                                    thumb = item.optString("poster_url", "");
+                                }
+                            } else {
+                                thumb = item.optString("poster_url", "");
+                                if (thumb.isEmpty()) {
+                                    thumb = item.optString("thumb_url", "");
+                                }
+                            }
+                            if (!thumb.startsWith("http")) {
+                                if ("kkphim".equals(homeSource)) {
+                                    thumb = "https://phimimg.com/uploads/movies/" + thumb;
+                                } else if ("vsmov".equals(homeSource)) {
+                                    thumb = "https://nguon.vsphim.com/storage/images/" + thumb;
+                                } else if ("ophim".equals(homeSource)) {
+                                    thumb = "https://img.ophim.live/uploads/movies/" + thumb;
+                                }
+                            }
+                            customItem.put("thumb_url", thumb);
+                            customItem.put("source", homeSource);
+                            customItem.put("isGroup", false);
+                            combinedResults.add(customItem);
+                        } else {
+                            // Multiple parts: Create a Group Card
+                            JSONObject firstItem = groupItems.get(0);
+                            JSONObject customItem = new JSONObject();
+                            customItem.put("name", cleanedName);
+                            customItem.put("slug", firstItem.getString("slug")); // fallback default
+                            
+                            String thumb;
+                            if ("ophim".equals(homeSource) || "vsmov".equals(homeSource)) {
+                                thumb = firstItem.optString("thumb_url", "");
+                                if (thumb.isEmpty()) {
+                                    thumb = firstItem.optString("poster_url", "");
+                                }
+                            } else {
+                                thumb = firstItem.optString("poster_url", "");
+                                if (thumb.isEmpty()) {
+                                    thumb = firstItem.optString("thumb_url", "");
+                                }
+                            }
+                            if (!thumb.startsWith("http")) {
+                                if ("kkphim".equals(homeSource)) {
+                                    thumb = "https://phimimg.com/uploads/movies/" + thumb;
+                                } else if ("vsmov".equals(homeSource)) {
+                                    thumb = "https://nguon.vsphim.com/storage/images/" + thumb;
+                                } else if ("ophim".equals(homeSource)) {
+                                    thumb = "https://img.ophim.live/uploads/movies/" + thumb;
+                                }
+                            }
+                            customItem.put("thumb_url", thumb);
+                            customItem.put("source", homeSource);
+                            customItem.put("isGroup", true);
+                            customItem.put("badgeText", groupItems.size() + " phần");
+                            
+                            // Map group parts to JSON string
+                            JSONArray partsArray = new JSONArray();
+                            for (JSONObject git : groupItems) {
+                                JSONObject partObj = new JSONObject();
+                                partObj.put("name", git.getString("name"));
+                                partObj.put("slug", git.getString("slug"));
+                                partsArray.put(partObj);
+                            }
+                            customItem.put("parts_json", partsArray.toString());
+                            combinedResults.add(customItem);
+                        }
+                    }
+
+                    if (combinedResults.isEmpty()) {
+                        Toast.makeText(MainActivity.this, "Không tìm thấy phim nào", Toast.LENGTH_SHORT).show();
+                    } else {
+                        if (searchResultRowsContainer != null) {
+                            populateSearchGrid(combinedResults, searchResultRowsContainer);
+                            searchResultRowsContainer.postDelayed(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (searchResultRowsContainer.getChildCount() > 0) {
+                                        ViewGroup firstRow = (ViewGroup) searchResultRowsContainer.getChildAt(0);
+                                        if (firstRow != null && firstRow.getChildCount() > 0) {
+                                            firstRow.getChildAt(0).requestFocus();
+                                        }
+                                    }
+                                }
+                            }, 100);
+                        }
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    Toast.makeText(MainActivity.this, "Lỗi phân tích kết quả tìm kiếm", Toast.LENGTH_SHORT).show();
+                }
+            }
+
+            @Override
+            public void onFailure(Exception e) {
+                if (searchSessionId != currentSearchSessionId) return;
+                progressBar.setVisibility(View.GONE);
+                Toast.makeText(MainActivity.this, "Lỗi kết nối khi tìm kiếm", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void populateSearchGrid(ArrayList<JSONObject> items, LinearLayout container) {
+        container.removeAllViews();
+        int itemsPerRow = 6;
+        int totalItems = items.size();
+        for (int i = 0; i < totalItems; i += itemsPerRow) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setClipChildren(false);
+            row.setClipToPadding(false);
+            
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            rowParams.setMargins(0, 0, 0, (int) (16 * getResources().getDisplayMetrics().density));
+            row.setLayoutParams(rowParams);
+            
+            for (int j = i; j < i + itemsPerRow && j < totalItems; j++) {
+                final JSONObject item = items.get(j);
+                View card = getLayoutInflater().inflate(R.layout.item_movie, row, false);
+                ImageView poster = card.findViewById(R.id.moviePoster);
+                TextView title = card.findViewById(R.id.movieTitle);
+                TextView badge = card.findViewById(R.id.movieEpisodeBadge);
+                
+                final String name = item.optString("name", "");
+                final String slug = item.optString("slug", "");
+                final boolean isGroup = item.optBoolean("isGroup", false);
+                final String partsJson = item.optString("parts_json", "");
+                final String itemSource = item.optString("source", homeSource);
+                String rawThumb;
+                if ("ophim".equals(itemSource)) {
+                    rawThumb = item.optString("thumb_url", "");
+                    if (rawThumb.isEmpty()) {
+                        rawThumb = item.optString("poster_url", "");
+                    }
+                } else {
+                    rawThumb = item.optString("poster_url", "");
+                    if (rawThumb.isEmpty()) {
+                        rawThumb = item.optString("thumb_url", "");
+                    }
+                }
+                
+                if (!rawThumb.isEmpty() && !rawThumb.startsWith("http")) {
+                    String cdnImage = item.optString("cdnImage", "");
+                    if (cdnImage.isEmpty()) {
+                        cdnImage = "kkphim".equals(itemSource) ? "https://phimimg.com" : "https://img.ophim.live";
+                    }
+                    if (cdnImage.endsWith("/")) {
+                        cdnImage = cdnImage.substring(0, cdnImage.length() - 1);
+                    }
+                    
+                    if (rawThumb.startsWith("/")) {
+                        rawThumb = cdnImage + rawThumb;
+                    } else if (rawThumb.startsWith("upload")) {
+                        rawThumb = cdnImage + "/" + rawThumb;
+                    } else {
+                        rawThumb = cdnImage + "/uploads/movies/" + rawThumb;
+                    }
+                }
+                final String thumbUrl = rawThumb;
+                
+                title.setText(name);
+                final View finalCard = card;
+                card.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        int width = finalCard.getWidth();
+                        if (width > 0) {
+                            View posterContainer = (View) finalCard.findViewById(R.id.moviePoster).getParent();
+                            if (posterContainer != null) {
+                                ViewGroup.LayoutParams lp = posterContainer.getLayoutParams();
+                                int targetHeight = (int) (width * 1.4f);
+                                if (lp.height != targetHeight) {
+                                    lp.height = targetHeight;
+                                    posterContainer.setLayoutParams(lp);
+                                }
+                            }
+                        }
+                    }
+                });
+                bindLazyPoster(poster, thumbUrl, j < INITIAL_EAGER_GRID_POSTERS);
+                
+                if (isGroup) {
+                    badge.setVisibility(View.VISIBLE);
+                    badge.setText(item.optString("badgeText", ""));
+                    badge.setBackground(null);
+                    badge.setTextColor(0xff00f076);
+                } else if (item.has("watchedEpisode")) {
+                    JSONObject watchedEp = item.optJSONObject("watchedEpisode");
+                    boolean isTV = item.optBoolean("is_tv", false) || item.optInt("season", 0) > 0 || (watchedEp != null && watchedEp.optInt("season", 0) > 0);
+                    boolean isTorrent = isTorrentMovie(item);
+                    String epName = watchedEp != null ? watchedEp.optString("name", "") : "";
+                    boolean isSingleMovie = (!isTV && isTorrent) || isSingleMovieEpisode(item, epName);
+
+                    if (isSingleMovie) {
+                        badge.setVisibility(View.GONE);
+                    } else if (watchedEp != null) {
+                        String cleanText = cleanEpisodeBadgeText(epName);
+                        if (!cleanText.isEmpty()) {
+                            badge.setVisibility(View.VISIBLE);
+                            badge.setText(cleanText);
+                            badge.setBackground(null);
+                            badge.setTextColor(0xff00f076);
+                        } else {
+                            badge.setVisibility(View.GONE);
+                        }
+                    } else {
+                        badge.setVisibility(View.GONE);
+                    }
+                } else {
+                    badge.setVisibility(View.GONE);
+                }
+                
+                card.setFocusable(true);
+                card.setClickable(true);
+                setupFocusScale(card);
+
+                card.setId(View.generateViewId());
+                if (j == i) {
+                    int sidebarTarget = R.id.btnTabHome;
+                    if (container.getId() == R.id.searchResultRowsContainer) {
+                        sidebarTarget = R.id.btnTabSearch;
+                    } else if (container.getId() == R.id.seeAllResultContainer) {
+                        sidebarTarget = isSeeAllVietnamMode ? R.id.btnTabVietnam : R.id.btnTabDiscover;
+                    } else if (container.getId() == R.id.favoritesListContainer) {
+                        sidebarTarget = R.id.btnTabFavorites;
+                    } else if (container.getId() == R.id.historyListContainer) {
+                        sidebarTarget = R.id.btnTabHistory;
+                    }
+                    card.setNextFocusLeftId(sidebarTarget);
+                }
+                if (j == i + itemsPerRow - 1 || j == totalItems - 1) {
+                    card.setNextFocusRightId(card.getId());
+                }
+                
+                if (i == 0) {
+                    if (container.getId() == R.id.searchResultRowsContainer) {
+                        card.setNextFocusUpId(R.id.searchEditText);
+                    } else if (container.getId() == R.id.seeAllResultContainer) {
+                        card.setNextFocusUpId(R.id.filterGenreContainer);
+                    } else if (container.getId() == R.id.favoritesListContainer) {
+                        card.setNextFocusUpId(R.id.btnTabFavorites);
+                    } else if (container.getId() == R.id.historyListContainer) {
+                        card.setNextFocusUpId(R.id.btnClearHistory);
+                    }
+                }
+                
+                final boolean isTorrent = isTorrentMovie(item);
+                card.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (isGroup) {
+                            showPartsSelectionDialog(name, partsJson, itemSource);
+                        } else {
+                            Intent intent = new Intent(MainActivity.this, DetailActivity.class);
+                            intent.putExtra("slug", slug);
+                            intent.putExtra("source", isTorrent ? "tmdb" : itemSource);
+                            if (isTorrent) {
+                                intent.putExtra("is_torrent", true);
+                                intent.putExtra("movie_name", name);
+                                intent.putExtra("poster_url", thumbUrl);
+                            }
+                            startActivity(intent);
+                            overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
+                        }
+                    }
+                });
+                
+                if (item.has("watchedEpisode") || container.getId() == R.id.historyListContainer) {
+                    card.setLongClickable(true);
+                    card.setOnLongClickListener(new View.OnLongClickListener() {
+                        @Override
+                        public boolean onLongClick(View v) {
+                            showHistoryItemOptionsDialog(item, name, slug, isTorrent, itemSource, thumbUrl);
+                            return true;
+                        }
+                    });
+                }
+                
+                LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                        0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        1.0f
+                );
+                cardParams.setMargins(0, 0, (int) (12 * getResources().getDisplayMetrics().density), 0);
+                card.setLayoutParams(cardParams);
+                row.addView(card);
+            }
+            
+            // If the last row has fewer than 6 items, add invisible placeholders to keep grid aligned
+            int itemsInRow = Math.min(itemsPerRow, totalItems - i);
+            if (itemsInRow < itemsPerRow) {
+                for (int k = 0; k < itemsPerRow - itemsInRow; k++) {
+                    View spacer = new View(this);
+                    LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                            0,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            1.0f
+                    );
+                    cardParams.setMargins(0, 0, (int) (12 * getResources().getDisplayMetrics().density), 0);
+                    spacer.setLayoutParams(cardParams);
+                    spacer.setVisibility(View.INVISIBLE);
+                    row.addView(spacer);
+                }
+            }
+            
+            container.addView(row);
+        }
+    }
+
+    private void restoreHomeView() {
+        heroLayout.setVisibility(View.VISIBLE);
+        // row2 (Xem tiếp) visibility is managed dynamically in loadHistoryRow()
+        row3Title.setVisibility(View.GONE);
+        row3ScrollView.setVisibility(View.GONE);
+        row4Title.setVisibility(View.GONE);
+        row4ScrollView.setVisibility(View.GONE);
+        row1Title.setText("Phim Mới Cập Nhật");
+        row1Title.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0);
+        loadHomeData();
+    }
+
+
+
+    private void showSleepTimerDialog() {
+        final String[] options = {
+            "Hẹn giờ tắt TV (Mở Cài đặt TV)",
+            "Hẹn giờ tắt Ứng dụng (15 phút)",
+            "Hẹn giờ tắt Ứng dụng (30 phút)",
+            "Hẹn giờ tắt Ứng dụng (60 phút)",
+            "Hẹn giờ tắt Ứng dụng (90 phút)",
+            "Tắt hẹn giờ đã đặt"
+        };
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+        builder.setTitle("Hẹn Giờ Tự Tắt");
+        builder.setItems(options, new android.content.DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(android.content.DialogInterface dialog, int which) {
+                if (which == 0) {
+                    try {
+                        Intent intent = new Intent(android.provider.Settings.ACTION_SETTINGS);
+                        startActivity(intent);
+                        Toast.makeText(MainActivity.this, "Đang mở Cài đặt TV. Hãy chọn mục 'Hẹn giờ' hoặc 'Hệ thống > Thời gian' để hẹn giờ tắt TV.", Toast.LENGTH_LONG).show();
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                        Toast.makeText(MainActivity.this, "Không thể mở Cài đặt hệ thống TV", Toast.LENGTH_SHORT).show();
+                    }
+                } else if (which == 5) {
+                    cancelSleepTimer();
+                    Toast.makeText(MainActivity.this, "Đã tắt hẹn giờ", Toast.LENGTH_SHORT).show();
+                } else {
+                    int minutes = 15;
+                    if (which == 2) minutes = 30;
+                    else if (which == 3) minutes = 60;
+                    else if (which == 4) minutes = 90;
+                    
+                    startSleepTimer(minutes);
+                    Toast.makeText(MainActivity.this, "Ứng dụng sẽ tự tắt sau " + minutes + " phút", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        builder.show();
+    }
+
+    private void startSleepTimer(int minutes) {
+        cancelSleepTimer();
+        
+        long durationMs = minutes * 60 * 1000L;
+        sleepEndTime = System.currentTimeMillis() + durationMs;
+        
+        sleepRunnable = new Runnable() {
+            @Override
+            public void run() {
+                MainActivity.this.finishAffinity();
+                System.exit(0);
+            }
+        };
+        sleepHandler.postDelayed(sleepRunnable, durationMs);
+        
+        sleepCountdownRunnable = new Runnable() {
+            @Override
+            public void run() {
+                long remaining = sleepEndTime - System.currentTimeMillis();
+                if (remaining > 0) {
+                    long mins = remaining / 60000;
+                    long secs = (remaining % 60000) / 1000;
+                    if (btnSleepTimer != null) {
+                        btnSleepTimer.setText(String.format("Tắt sau %02d:%02d", mins, secs));
+                    }
+                    sleepHandler.postDelayed(this, 1000);
+                } else {
+                    if (btnSleepTimer != null) {
+                        btnSleepTimer.setText("Hẹn giờ tắt");
+                    }
+                }
+            }
+        };
+        sleepHandler.post(sleepCountdownRunnable);
+    }
+
+    private void cancelSleepTimer() {
+        if (sleepRunnable != null) {
+            sleepHandler.removeCallbacks(sleepRunnable);
+            sleepRunnable = null;
+        }
+        if (sleepCountdownRunnable != null) {
+            sleepHandler.removeCallbacks(sleepCountdownRunnable);
+            sleepCountdownRunnable = null;
+        }
+        sleepEndTime = 0;
+        if (btnSleepTimer != null) {
+            btnSleepTimer.setText("Hẹn giờ tắt");
+        }
+    }
+
+    private void updateHeroBackground() {
+        try {
+            // 1. Borderless transparent Hero container so backdrop poster melts into obsidian background
+            if (heroLayout != null) {
+                heroLayout.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            }
+
+            // 2. Unified deep obsidian background across the app
+            if (rootMainLayout != null) {
+                GradientDrawable darkBg = new GradientDrawable(
+                        GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{0xff090b10, 0xff07090d}
+                );
+                rootMainLayout.setBackground(darkBg);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void loadDiscoverData() {
+        if (isDiscoverDataLoaded) return;
+        isDiscoverDataLoaded = true;
+
+        progressBar.setVisibility(View.VISIBLE);
+        discoverRow1Container.removeAllViews();
+        discoverRow2Container.removeAllViews();
+        discoverRow3Container.removeAllViews();
+        discoverRow4Container.removeAllViews();
+
+        final int[] completed = {0};
+        final int total = 4;
+        final Runnable checkFinish = new Runnable() {
+            @Override
+            public void run() {
+                completed[0]++;
+                if (completed[0] == total) {
+                    progressBar.setVisibility(View.GONE);
+                }
+            }
+        };
+
+        String baseApi;
+        if ("kkphim".equals(homeSource)) {
+            baseApi = "https://phimapi.com/v1/api/danh-sach/";
+        } else {
+            baseApi = "https://ophim1.com/v1/api/danh-sach/";
+        }
+
+        // Row 1: Phim Bộ
+        NetworkUtils.fetchJson(baseApi + "phim-bo?page=1", new NetworkUtils.Callback<String>() {
+            @Override
+            public void onSuccess(String result) {
+                populateDiscoverRow(result, discoverRow1Container);
+                checkFinish.run();
+            }
+            @Override
+            public void onFailure(Exception e) {
+                checkFinish.run();
+            }
+        });
+
+        // Row 2: Phim Lẻ
+        NetworkUtils.fetchJson(baseApi + "phim-le?page=1", new NetworkUtils.Callback<String>() {
+            @Override
+            public void onSuccess(String result) {
+                populateDiscoverRow(result, discoverRow2Container);
+                checkFinish.run();
+            }
+            @Override
+            public void onFailure(Exception e) {
+                checkFinish.run();
+            }
+        });
+
+        // Row 3: Hoạt Hình
+        NetworkUtils.fetchJson(baseApi + "hoat-hinh?page=1", new NetworkUtils.Callback<String>() {
+            @Override
+            public void onSuccess(String result) {
+                populateDiscoverRow(result, discoverRow3Container);
+                checkFinish.run();
+            }
+            @Override
+            public void onFailure(Exception e) {
+                checkFinish.run();
+            }
+        });
+
+        // Row 4: TV Shows
+        NetworkUtils.fetchJson(baseApi + "tv-shows?page=1", new NetworkUtils.Callback<String>() {
+            @Override
+            public void onSuccess(String result) {
+                populateDiscoverRow(result, discoverRow4Container);
+                checkFinish.run();
+            }
+            @Override
+            public void onFailure(Exception e) {
+                checkFinish.run();
+            }
+        });
+    }
+
+    private void populateDiscoverRow(String jsonResult, LinearLayout container) {
+        try {
+            JSONObject root = new JSONObject(jsonResult);
+            JSONObject data = root.getJSONObject("data");
+            JSONArray items = data.getJSONArray("items");
+
+            String cdnImage = data.optString("APP_DOMAIN_CDN_IMAGE", "");
+            if (cdnImage.isEmpty()) {
+                cdnImage = root.optString("APP_DOMAIN_CDN_IMAGE", "");
+            }
+            if (cdnImage.isEmpty()) {
+                if ("kkphim".equals(homeSource)) {
+                    cdnImage = "https://phimimg.com";
+                } else {
+                    cdnImage = "https://img.ophim.live";
+                }
+            }
+            if (cdnImage.endsWith("/")) {
+                cdnImage = cdnImage.substring(0, cdnImage.length() - 1);
+            }
+            
+            final String categoryType;
+            final String categoryName;
+            if (container == discoverRow1Container) {
+                categoryType = "phim-bo";
+                categoryName = "Phim Bộ";
+            } else if (container == discoverRow2Container) {
+                categoryType = "phim-le";
+                categoryName = "Phim Lẻ";
+            } else if (container == discoverRow3Container) {
+                categoryType = "hoat-hinh";
+                categoryName = "Anime";
+            } else {
+                categoryType = "tv-shows";
+                categoryName = "TV Shows";
+            }
+
+            LayoutInflater inflater = LayoutInflater.from(this);
+            int limit = Math.min(items.length(), 10);
+            for (int i = 0; i < limit; i++) {
+                JSONObject item = items.getJSONObject(i);
+                final String name = item.getString("name");
+                final String slug = item.getString("slug");
+                
+                String rawThumb;
+                if ("ophim".equals(homeSource)) {
+                    rawThumb = item.optString("thumb_url", "");
+                    if (rawThumb.isEmpty()) {
+                        rawThumb = item.optString("poster_url", "");
+                    }
+                } else {
+                    rawThumb = item.optString("poster_url", "");
+                    if (rawThumb.isEmpty()) {
+                        rawThumb = item.optString("thumb_url", "");
+                    }
+                }
+                
+                if (!rawThumb.startsWith("http")) {
+                    if (rawThumb.startsWith("/")) {
+                        rawThumb = cdnImage + rawThumb;
+                    } else if (rawThumb.startsWith("upload")) {
+                        rawThumb = cdnImage + "/" + rawThumb;
+                    } else {
+                        rawThumb = cdnImage + "/uploads/movies/" + rawThumb;
+                    }
+                }
+                final String thumbUrl = rawThumb;
+
+                View card = inflater.inflate(R.layout.item_movie, container, false);
+                ImageView poster = card.findViewById(R.id.moviePoster);
+                TextView title = card.findViewById(R.id.movieTitle);
+
+                title.setText(name);
+                bindLazyPoster(poster, thumbUrl, i < INITIAL_EAGER_ROW_POSTERS);
+
+                card.setFocusable(true);
+                card.setClickable(true);
+                setupFocusScale(card, thumbUrl, name, "");
+
+                card.setId(View.generateViewId());
+                if (i == 0) {
+                    card.setNextFocusLeftId(R.id.btnTabHome);
+                }
+                if (container == discoverRow1Container) {
+                    card.setNextFocusUpId(R.id.btnTabDiscover);
+                }
+
+                card.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        Intent intent = new Intent(MainActivity.this, DetailActivity.class);
+                        intent.putExtra("slug", slug);
+                        intent.putExtra("source", homeSource);
+                        startActivity(intent);
+                        overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
+                    }
+                });
+
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                        (int) (132 * getResources().getDisplayMetrics().density),
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+                params.setMargins(0, 0, (int) (8 * getResources().getDisplayMetrics().density), 0);
+                card.setLayoutParams(params);
+
+                container.addView(card);
+            }
+
+            // Add See All card at the end of the row
+            View seeAllCard = inflater.inflate(R.layout.item_see_all, container, false);
+            seeAllCard.setFocusable(true);
+            seeAllCard.setClickable(true);
+            setupFocusScale(seeAllCard);
+            seeAllCard.setId(View.generateViewId());
+            seeAllCard.setNextFocusRightId(seeAllCard.getId());
+            seeAllCard.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openSeeAllCategory(categoryType, categoryName);
+                }
+            });
+            LinearLayout.LayoutParams seeAllParams = new LinearLayout.LayoutParams(
+                    (int) (132 * getResources().getDisplayMetrics().density),
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            seeAllParams.setMargins(0, 0, (int) (8 * getResources().getDisplayMetrics().density), 0);
+            seeAllCard.setLayoutParams(seeAllParams);
+            container.addView(seeAllCard);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void populateEditorialCategoryBar(LinearLayout container, final String activeType, final boolean isInSeeAll) {
+        if (container == null) return;
+        container.removeAllViews();
+        final String[][] cats = (isInSeeAll && isSeeAllVietnamMode)
+            ? new String[][] {
+                {"Phim Bộ", "phim-bo"},
+                {"Phim Lẻ", "phim-le"},
+                {"TV Shows", "tv-shows"},
+                {"Hoạt Hình", "hoat-hinh"}
+            }
+            : new String[][] {
+                {"Phim Lẻ", "phim-le"},
+                {"Phim Bộ", "phim-bo"},
+                {"Anime", "hoat-hinh"},
+                {"TV Shows", "tv-shows"}
+            };
+        float density = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < cats.length; i++) {
+            final String catLabel = cats[i][0];
+            final String catType = cats[i][1];
+            final boolean isSelected = isInSeeAll ? catType.equals(activeType) : (i == 0);
+
+            if (i > 0) {
+                TextView slash = new TextView(this);
+                slash.setText(" / ");
+                slash.setTextSize(30f);
+                applyAppFont(slash, false);
+                slash.setTextColor(0xff334155);
+                slash.setIncludeFontPadding(false);
+                container.addView(slash);
+            }
+
+            final TextView tab = new TextView(this);
+            tab.setText(catLabel);
+            tab.setTextSize(32f);
+            applyAppFont(tab, true);
+            tab.setLetterSpacing(-0.02f);
+            tab.setIncludeFontPadding(false);
+            tab.setFocusable(true);
+            tab.setClickable(true);
+            tab.setSelected(isSelected);
+            tab.setTextColor(isSelected ? 0xff00f076 : 0xff4b5563);
+            tab.setPadding((int) (4 * density), (int) (2 * density), (int) (4 * density), (int) (2 * density));
+
+            if (i == 0) {
+                tab.setNextFocusLeftId(isSeeAllVietnamMode ? R.id.btnTabVietnam : R.id.btnTabDiscover);
+            }
+
+            tab.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override
+                public void onFocusChange(View v, boolean hasFocus) {
+                    v.animate().cancel();
+                    v.animate().scaleX(hasFocus ? 1.05f : 1.0f).scaleY(hasFocus ? 1.05f : 1.0f).setDuration(130).setInterpolator(FOCUS_INTERPOLATOR).withLayer().start();
+                    tab.setTextColor(hasFocus ? 0xffffffff : (tab.isSelected() ? 0xff00f076 : 0xff4b5563));
+                }
+            });
+
+            tab.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openSeeAllCategory(catType, catLabel);
+                }
+            });
+
+            container.addView(tab);
+        }
+    }
+
+    private void focusActiveSeeAllCategoryTab() {
+        if (seeAllCategoryTabsContainer == null) return;
+        seeAllCategoryTabsContainer.post(new Runnable() {
+            @Override
+            public void run() {
+                if (seeAllLayout != null) {
+                    seeAllLayout.scrollTo(0, 0);
+                }
+                for (int i = 0; i < seeAllCategoryTabsContainer.getChildCount(); i++) {
+                    View child = seeAllCategoryTabsContainer.getChildAt(i);
+                    if (child != null && child.isFocusable() && child.isSelected()) {
+                        child.requestFocus();
+                        return;
+                    }
+                }
+            }
+        });
+    }
+
+    private void openSeeAllCategory(String type, String name) {
+        currentSeeAllType = type;
+        currentSeeAllPage = 1;
+        currentSelectedYear = "";
+        currentSelectedGenre = "";
+        
+        if (seeAllTitle != null) {
+            if (isSeeAllVietnamMode) {
+                seeAllTitle.setText("Tuyển chọn " + name.toLowerCase() + " Việt Nam cập nhật liên tục");
+            } else {
+                seeAllTitle.setText("Khám phá danh sách " + name.toLowerCase() + " cập nhật liên tục");
+            }
+        }
+        populateEditorialCategoryBar(seeAllCategoryTabsContainer, type, true);
+        
+        homeScrollView.setVisibility(View.GONE);
+        if (discoverLayout != null) discoverLayout.setVisibility(View.GONE);
+        favoritesLayout.setVisibility(View.GONE);
+        historyLayout.setVisibility(View.GONE);
+        searchLayout.setVisibility(View.GONE);
+        seeAllLayout.setVisibility(View.VISIBLE);
+        
+        setupFilterYears();
+        setupFilterGenres();
+        loadSeeAllData();
+    }
+
+    private void setupFilterYears() {
+        filterYearContainer.removeAllViews();
+        final String[] years = {"Tất cả", "2026", "2025", "2024", "2023", "2022", "2021", "2020", "2019"};
+        for (final String year : years) {
+            TextView tag = new TextView(this);
+            tag.setText(year);
+            tag.setFocusable(true);
+            tag.setClickable(true);
+            tag.setGravity(android.view.Gravity.CENTER);
+            tag.setTextSize(12.5f);
+            applyAppFont(tag, true);
+            
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    (int) (34 * getResources().getDisplayMetrics().density)
+            );
+            lp.setMargins(0, 0, (int) (10 * getResources().getDisplayMetrics().density), 0);
+            tag.setLayoutParams(lp);
+            tag.setPadding((int) (16 * getResources().getDisplayMetrics().density), 0, (int) (16 * getResources().getDisplayMetrics().density), 0);
+            
+            tag.setBackgroundResource(R.drawable.btn_tab_background);
+            setupFocusScale(tag);
+            
+            final String yearVal = "Tất cả".equals(year) ? "" : year;
+            tag.setSelected(yearVal.equals(currentSelectedYear));
+            tag.setTextColor(yearVal.equals(currentSelectedYear) ? 0xffffffff : 0xffcbd5e1);
+            
+            tag.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    currentSelectedYear = yearVal;
+                    currentSelectedGenre = "";
+                    currentSeeAllPage = 1;
+                    setupFilterYears();
+                    setupFilterGenres();
+                    loadSeeAllData();
+                }
+            });
+            filterYearContainer.addView(tag);
+        }
+    }
+
+    private void setupFilterGenres() {
+        filterGenreContainer.removeAllViews();
+        final String[][] genres = {
+            {"Tất cả", ""},
+            {"Hành Động", "hanh-dong"},
+            {"Viễn Tưởng", "khoa-hoc-vien-tuong"},
+            {"Kinh Dị", "kinh-di"},
+            {"Hài Hước", "hai-huoc"},
+            {"Tình Cảm", "tinh-cam"},
+            {"Cổ Trang", "co-trang"},
+            {"Tâm Lý", "tam-ly"}
+        };
+        for (final String[] genre : genres) {
+            TextView tag = new TextView(this);
+            tag.setText(genre[0]);
+            tag.setFocusable(true);
+            tag.setClickable(true);
+            tag.setGravity(android.view.Gravity.CENTER);
+            tag.setTextSize(12.5f);
+            applyAppFont(tag, true);
+            
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    (int) (34 * getResources().getDisplayMetrics().density)
+            );
+            lp.setMargins(0, 0, (int) (10 * getResources().getDisplayMetrics().density), 0);
+            tag.setLayoutParams(lp);
+            tag.setPadding((int) (16 * getResources().getDisplayMetrics().density), 0, (int) (16 * getResources().getDisplayMetrics().density), 0);
+            
+            tag.setBackgroundResource(R.drawable.btn_tab_background);
+            setupFocusScale(tag);
+            
+            tag.setSelected(genre[1].equals(currentSelectedGenre));
+            tag.setTextColor(genre[1].equals(currentSelectedGenre) ? 0xffffffff : 0xffcbd5e1);
+            
+            tag.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    currentSelectedGenre = genre[1];
+                    currentSelectedYear = "";
+                    currentSeeAllPage = 1;
+                    setupFilterYears();
+                    setupFilterGenres();
+                    loadSeeAllData();
+                }
+            });
+            filterGenreContainer.addView(tag);
+        }
+    }
+
+    private void loadSeeAllData() {
+        progressBar.setVisibility(View.VISIBLE);
+        seeAllResultContainer.removeAllViews();
+        
+        String url;
+        if (isSeeAllVietnamMode) {
+            StringBuilder sb = new StringBuilder();
+            sb.append("https://phimapi.com/v1/api/danh-sach/").append(currentSeeAllType)
+              .append("?country=viet-nam&page=").append(currentSeeAllPage);
+            if (!currentSelectedYear.isEmpty()) {
+                sb.append("&year=").append(currentSelectedYear);
+            }
+            if (!currentSelectedGenre.isEmpty()) {
+                sb.append("&category=").append(currentSelectedGenre);
+            }
+            url = sb.toString();
+        } else if (!currentSelectedYear.isEmpty()) {
+            url = "https://phimapi.com/v1/api/nam/" + currentSelectedYear + "?page=" + currentSeeAllPage;
+        } else if (!currentSelectedGenre.isEmpty()) {
+            url = "https://phimapi.com/v1/api/the-loai/" + currentSelectedGenre + "?page=" + currentSeeAllPage;
+        } else {
+            String baseApi = "kkphim".equals(homeSource) ? "https://phimapi.com/v1/api/danh-sach/" : "https://ophim1.com/v1/api/danh-sach/";
+            url = baseApi + currentSeeAllType + "?page=" + currentSeeAllPage;
+        }
+        
+        final int seeAllSessionId = ++currentHomeLoadSessionId;
+        
+        NetworkUtils.fetchJson(url, new NetworkUtils.Callback<String>() {
+            @Override
+            public void onSuccess(String result) {
+                if (seeAllSessionId != currentHomeLoadSessionId) return;
+                progressBar.setVisibility(View.GONE);
+                
+                try {
+                    JSONObject root = new JSONObject(result);
+                    JSONObject data = root.getJSONObject("data");
+                    JSONArray items = data.getJSONArray("items");
+                    
+                    JSONObject params = data.getJSONObject("params");
+                    JSONObject pagination = params.getJSONObject("pagination");
+                    int totalItems = pagination.getInt("totalItems");
+                    int totalItemsPerPage = pagination.getInt("totalItemsPerPage");
+                    final int totalPages = (int) Math.ceil((double) totalItems / totalItemsPerPage);
+                    
+                    if (txtPageIndicator != null) {
+                        txtPageIndicator.setText("Trang " + currentSeeAllPage + " / " + totalPages);
+                    }
+                    
+                    String cdnImage = data.optString("APP_DOMAIN_CDN_IMAGE", "");
+                    if (cdnImage.isEmpty()) {
+                        cdnImage = root.optString("APP_DOMAIN_CDN_IMAGE", "");
+                    }
+                    
+                    ArrayList<JSONObject> listItems = new ArrayList<>();
+                    for (int i = 0; i < items.length(); i++) {
+                        JSONObject item = items.getJSONObject(i);
+                        item.put("cdnImage", cdnImage);
+                        listItems.add(item);
+                    }
+                    populateSearchGrid(listItems, seeAllResultContainer);
+                    
+                    btnPrevPage.setEnabled(currentSeeAllPage > 1);
+                    btnPrevPage.setAlpha(currentSeeAllPage > 1 ? 1.0f : 0.4f);
+                    btnPrevPage.setFocusable(currentSeeAllPage > 1);
+                    
+                    btnNextPage.setEnabled(currentSeeAllPage < totalPages);
+                    btnNextPage.setAlpha(currentSeeAllPage < totalPages ? 1.0f : 0.4f);
+                    btnNextPage.setFocusable(currentSeeAllPage < totalPages);
+                    
+                    btnPrevPage.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            if (currentSeeAllPage > 1) {
+                                currentSeeAllPage--;
+                                loadSeeAllData();
+                            }
+                        }
+                    });
+                    
+                    btnNextPage.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            if (currentSeeAllPage < totalPages) {
+                                currentSeeAllPage++;
+                                loadSeeAllData();
+                            }
+                        }
+                    });
+                    
+                    if (seeAllLayout != null) {
+                        seeAllLayout.scrollTo(0, 0);
+                    }
+                    focusActiveSeeAllCategoryTab();
+                    
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    Toast.makeText(MainActivity.this, "Lỗi nạp danh sách phim", Toast.LENGTH_SHORT).show();
+                }
+            }
+            
+            @Override
+            public void onFailure(Exception e) {
+                if (seeAllSessionId != currentHomeLoadSessionId) return;
+                progressBar.setVisibility(View.GONE);
+                Toast.makeText(MainActivity.this, "Lỗi kết nối", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (seeAllLayout != null && seeAllLayout.getVisibility() == View.VISIBLE) {
+                switchTab("home");
+                if (btnTabHome != null) {
+                    btnTabHome.requestFocus();
+                }
+                return true;
+            }
+            if ("search".equals(activeTab)) {
+                switchTab("home");
+                return true;
+            }
+            if ("home".equals(activeTab) && heroLayout != null && heroLayout.getVisibility() == View.GONE) {
+                searchEditText.setText("");
+                restoreHomeView();
+                return true;
+            }
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    private void focusRow(LinearLayout targetRow, View currentFocused) {
+        if (targetRow == null || targetRow.getChildCount() == 0) return;
+        
+        View rowChild = currentFocused;
+        while (rowChild != null && rowChild.getParent() != null) {
+            android.view.ViewParent parent = rowChild.getParent();
+            if (parent == discoverRow1Container || parent == discoverRow2Container 
+                || parent == discoverRow3Container || parent == discoverRow4Container
+                || parent == row1Container || parent == row2Container
+                || parent == row3Container || parent == row4Container || parent == row5Container) {
+                break;
+            }
+            if (parent instanceof View) {
+                rowChild = (View) parent;
+            } else {
+                break;
+            }
+        }
+        
+        int index = 0;
+        if (rowChild != null && rowChild.getParent() instanceof ViewGroup) {
+            ViewGroup currentParent = (ViewGroup) rowChild.getParent();
+            index = currentParent.indexOfChild(rowChild);
+        }
+        
+        int targetIndex = Math.min(index, targetRow.getChildCount() - 1);
+        if (targetIndex >= 0) {
+            View targetView = targetRow.getChildAt(targetIndex);
+            if (targetView != null) {
+                targetView.requestFocus();
+            }
+        }
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) {
+            View focused = getCurrentFocus();
+            if (focused != null) {
+                if ("discover".equals(activeTab)) {
+                    if (isOrInside(focused, discoverRow2Container)) {
+                        focusRow(discoverRow1Container, focused);
+                        return true;
+                    } else if (isOrInside(focused, discoverRow3Container)) {
+                        focusRow(discoverRow2Container, focused);
+                        return true;
+                    } else if (isOrInside(focused, discoverRow4Container)) {
+                        focusRow(discoverRow3Container, focused);
+                        return true;
+                    }
+                } else if ("home".equals(activeTab)) {
+                    if (isOrInside(focused, row4Container)) {
+                        if (row5Container != null && row5Container.getVisibility() == View.VISIBLE && row5Container.getChildCount() > 0) {
+                            focusRow(row5Container, focused);
+                            return true;
+                        } else if (row3Container != null && row3Container.getVisibility() == View.VISIBLE && row3Container.getChildCount() > 0) {
+                            focusRow(row3Container, focused);
+                            return true;
+                        } else if (row1Container != null && row1Container.getChildCount() > 0) {
+                            focusRow(row1Container, focused);
+                            return true;
+                        } else if (row2Container != null && row2Container.getVisibility() == View.VISIBLE && row2Container.getChildCount() > 0) {
+                            focusRow(row2Container, focused);
+                            return true;
+                        } else if (btnHeroPlay != null && btnHeroPlay.getVisibility() == View.VISIBLE) {
+                            btnHeroPlay.requestFocus();
+                            return true;
+                        }
+                    } else if (isOrInside(focused, row5Container)) {
+                        if (row3Container != null && row3Container.getVisibility() == View.VISIBLE && row3Container.getChildCount() > 0) {
+                            focusRow(row3Container, focused);
+                            return true;
+                        } else if (row1Container != null && row1Container.getChildCount() > 0) {
+                            focusRow(row1Container, focused);
+                            return true;
+                        } else if (row2Container != null && row2Container.getVisibility() == View.VISIBLE && row2Container.getChildCount() > 0) {
+                            focusRow(row2Container, focused);
+                            return true;
+                        } else if (btnHeroPlay != null && btnHeroPlay.getVisibility() == View.VISIBLE) {
+                            btnHeroPlay.requestFocus();
+                            return true;
+                        }
+                    } else if (isOrInside(focused, row3Container)) {
+                        if (row1Container != null && row1Container.getChildCount() > 0) {
+                            focusRow(row1Container, focused);
+                            return true;
+                        } else if (row2Container != null && row2Container.getVisibility() == View.VISIBLE && row2Container.getChildCount() > 0) {
+                            focusRow(row2Container, focused);
+                            return true;
+                        } else if (btnHeroPlay != null && btnHeroPlay.getVisibility() == View.VISIBLE) {
+                            btnHeroPlay.requestFocus();
+                            return true;
+                        }
+                    } else if (isOrInside(focused, row1Container)) {
+                        if (row2Container != null && row2Container.getVisibility() == View.VISIBLE && row2Container.getChildCount() > 0) {
+                            focusRow(row2Container, focused);
+                            return true;
+                        } else if (btnHeroPlay != null && btnHeroPlay.getVisibility() == View.VISIBLE) {
+                            btnHeroPlay.requestFocus();
+                            return true;
+                        } else if (btnNavSourceKKPhim != null && btnNavSourceKKPhim.getVisibility() == View.VISIBLE) {
+                            btnNavSourceKKPhim.requestFocus();
+                            return true;
+                        }
+                    } else if (isOrInside(focused, row2Container)) {
+                        if (btnHeroPlay != null && btnHeroPlay.getVisibility() == View.VISIBLE) {
+                            btnHeroPlay.requestFocus();
+                            return true;
+                        } else if (btnNavSourceKKPhim != null && btnNavSourceKKPhim.getVisibility() == View.VISIBLE) {
+                            btnNavSourceKKPhim.requestFocus();
+                            return true;
+                        }
+                    } else if (focused == btnHeroPlay) {
+                        if (btnNavSourceKKPhim != null && btnNavSourceKKPhim.getVisibility() == View.VISIBLE) {
+                            btnNavSourceKKPhim.requestFocus();
+                            return true;
+                        }
+                    }
+                }
+
+                if (headerLayout != null && !isOrInside(focused, headerLayout)) {
+                    // Handled by left sidebar navigation on DPAD_LEFT
+                }
+            }
+        } else if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT) {
+            View focused = getCurrentFocus();
+            if (focused != null && headerLayout != null && !isOrInside(focused, headerLayout)) {
+                View nextFocus = android.view.FocusFinder.getInstance().findNextFocus(
+                    (ViewGroup) focused.getRootView(), focused, View.FOCUS_LEFT
+                );
+                if (nextFocus != null && isOrInside(nextFocus, headerLayout)) {
+                    View activeTabBtn = getActiveTabButton();
+                    if (activeTabBtn != null) {
+                        activeTabBtn.requestFocus();
+                        return true;
+                    }
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    private boolean isOrInside(View child, View parent) {
+        if (child == parent) return true;
+        if (parent instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) parent;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                if (isOrInside(child, vg.getChildAt(i))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private View getActiveTabButton() {
+        if ("home".equals(activeTab)) return btnTabHome;
+        if ("discover".equals(activeTab)) return btnTabDiscover;
+        if ("vietnam".equals(activeTab)) return btnTabVietnam;
+        if ("favorites".equals(activeTab)) return btnTabFavorites;
+        if ("history".equals(activeTab)) return btnTabHistory;
+        if ("search".equals(activeTab)) return btnTabSearch;
+        return null;
+    }
+}
+

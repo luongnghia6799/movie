@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Soft left readability fade while keeping ambient blurred background seamless -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:startColor="#9906090f"
+                android:centerColor="#5506090f"
+                android:endColor="#0006090f"
+                android:type="linear" />
+        </shape>
+    </item>
+    <!-- Soft top/bottom edge dissolve -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#4406090f"
+                android:centerColor="#0006090f"
+                android:endColor="#8806090f"
+                android:type="linear" />
+        </shape>
+    </item>
+</layer-list>

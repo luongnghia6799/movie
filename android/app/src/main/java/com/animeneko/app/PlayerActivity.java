@@ -1,0 +1,2344 @@
+package com.animeneko.app;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.ImageView;
+import android.widget.Toast;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.Player;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.ui.PlayerView;
+import androidx.media3.ui.DefaultTimeBar;
+import java.util.ArrayList;
+
+public class PlayerActivity extends Activity {
+    private PlayerView playerView;
+    private ExoPlayer player;
+    private WebView hiddenWebView;
+    private RelativeLayout loadingLayout;
+    private TextView loadingText;
+    private ImageView playerLoadingBackground;
+
+    private String animeName;
+    private ArrayList<String> embeds;
+    private ArrayList<String> names;
+    private int currentIndex;
+
+    private boolean isM3u8Captured = false;
+    private boolean isControllerVisible = false;
+    private androidx.media3.datasource.HttpDataSource.Factory httpDataSourceFactory;
+
+    // Auto-Skip Intro/Outro Components
+    private View skipButtonContainer;
+    private TextView btnSkipIntroOutro;
+    private TextView txtAutoSkipNotice;
+    private android.widget.ImageButton btnToggleAutoSkip;
+    private boolean isAutoSkipEnabled = true;
+
+    // Timestamps in milliseconds (-1 means not detected)
+    private long opStartTimeMs = -1;
+    private long opEndTimeMs = -1;
+    private long edStartTimeMs = -1;
+    private long edEndTimeMs = -1;
+    private boolean hasAutoSkippedOp = false;
+    private boolean hasAutoSkippedEd = false;
+    private boolean hasFetchedSkipTimes = false;
+    private int currentMalId = -1;
+
+    private int currentSeason = 0;
+    private int currentEpisode = 0;
+
+    // Subtitle Management (Auto Translate Engine)
+    private View btnPlayerSubtitles;
+    private View playerEpisodeShelf;
+    private android.widget.HorizontalScrollView playerEpisodeShelfScroll;
+    private LinearLayout playerEpisodeShelfContainer;
+    private boolean isEpisodeShelfVisible = false;
+    private TMDbUtils.TvShowPlan playerTmdbPlan = null;
+    private final java.util.HashMap<Integer, android.widget.ImageView> shelfThumbViews = new java.util.HashMap<>();
+    private final java.util.HashMap<Integer, TextView> shelfSubViews = new java.util.HashMap<>();
+    private int shelfWindowStart = 0;
+    private int shelfWindowEnd = 0;
+    private Uri currentViSubUri = null;
+    private Uri currentEnSubUri = null;
+    private Uri currentDirectViUri = null;
+    private String currentSubtitleReleaseName = "";
+    private int activeSubtitleMode = 0; // 0 = VI Auto, 1 = EN Original, 2 = VI Direct, 3 = OFF
+    private String currentVideoUrl = "";
+    private boolean isSubtitleLoadingStarted = false;
+
+    // Stream Stats & Network Speed HUD Components
+    private androidx.media3.exoplayer.upstream.DefaultBandwidthMeter bandwidthMeter;
+    private View btnStreamStats;
+    private View streamStatsContainer;
+    private TextView txtStatSpeed;
+    private TextView txtStatBufferPercent;
+    private TextView txtStatResolution;
+    private TextView txtStatDownloadedBytes;
+    private TextView loadingSubText;
+    private boolean isStatsHudVisible = false;
+    private long totalBytesDownloaded = 0;
+    private double currentSpeedMbps = 0.0;
+    private double currentSpeedMBps = 0.0;
+
+    private Runnable statsCheckerRunnable = new Runnable() {
+        @Override
+        public void run() {
+            updateStreamStatsUI();
+            if (player != null) {
+                progressHandler.postDelayed(this, 1000);
+            }
+        }
+    };
+
+
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        
+        // Bypass SSL check for older Android TV boxes or certificate issues
+        NetworkUtils.disableSSLCertificateChecking();
+        
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setContentView(R.layout.activity_player);
+
+        currentSeason = getIntent().getIntExtra("season", 0);
+        currentEpisode = getIntent().getIntExtra("episode", 0);
+
+        playerView = findViewById(R.id.playerView);
+        hiddenWebView = findViewById(R.id.hiddenWebView);
+        loadingLayout = findViewById(R.id.loadingLayout);
+        loadingText = findViewById(R.id.loadingText);
+        loadingSubText = findViewById(R.id.loadingSubText);
+        playerLoadingBackground = findViewById(R.id.playerLoadingBackground);
+
+        // Stats HUD Views
+        streamStatsContainer = findViewById(R.id.streamStatsContainer);
+        txtStatSpeed = findViewById(R.id.txtStatSpeed);
+        txtStatBufferPercent = findViewById(R.id.txtStatBufferPercent);
+        txtStatResolution = findViewById(R.id.txtStatResolution);
+        txtStatDownloadedBytes = findViewById(R.id.txtStatDownloadedBytes);
+        btnStreamStats = findViewById(R.id.btn_stream_stats);
+
+        animeName = getIntent().getStringExtra("animeName");
+        embeds = getIntent().getStringArrayListExtra("embeds");
+        names = getIntent().getStringArrayListExtra("names");
+        currentIndex = getIntent().getIntExtra("currentIndex", 0);
+
+        // Bind Back Button
+        View playerBackButton = findViewById(R.id.playerBackButton);
+        if (playerBackButton != null) {
+            playerBackButton.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    finish();
+                }
+            });
+        }
+
+        // Setup Focus Scales on custom controls
+        setupFocusScale(findViewById(R.id.playerBackButton));
+        setupFocusScale(findViewById(R.id.exo_rew));
+        setupFocusScale(findViewById(R.id.exo_play_pause));
+        setupFocusScale(findViewById(R.id.exo_ffwd));
+        setupFocusScale(findViewById(R.id.btn_next_episode));
+        setupFocusScale(findViewById(R.id.btn_select_episode));
+        setupFocusScale(findViewById(R.id.btn_toggle_auto_skip));
+        setupFocusScale(findViewById(R.id.btnSkipIntroOutro));
+        setupFocusScale(btnStreamStats);
+
+
+        skipButtonContainer = findViewById(R.id.skipButtonContainer);
+        btnSkipIntroOutro = findViewById(R.id.btnSkipIntroOutro);
+        txtAutoSkipNotice = findViewById(R.id.txtAutoSkipNotice);
+        btnToggleAutoSkip = findViewById(R.id.btn_toggle_auto_skip);
+
+        // Stream Stats HUD Toggle button listener
+        if (btnStreamStats != null) {
+            btnStreamStats.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    isStatsHudVisible = !isStatsHudVisible;
+                    if (streamStatsContainer != null) {
+                        streamStatsContainer.setVisibility(isStatsHudVisible ? View.VISIBLE : View.GONE);
+                    }
+                    Toast.makeText(PlayerActivity.this, isStatsHudVisible ? "Đã BẬT bảng thông số mạng & % load" : "Đã TẮT bảng thông số", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        // Load Auto-skip preference (default: true)
+        final android.content.SharedPreferences appPrefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+        isAutoSkipEnabled = appPrefs.getBoolean("auto_skip_intro_outro", true);
+        updateAutoSkipToggleUI();
+
+        if (btnToggleAutoSkip != null) {
+            btnToggleAutoSkip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    isAutoSkipEnabled = !isAutoSkipEnabled;
+                    appPrefs.edit().putBoolean("auto_skip_intro_outro", isAutoSkipEnabled).apply();
+                    updateAutoSkipToggleUI();
+                    Toast.makeText(PlayerActivity.this, isAutoSkipEnabled ? "Đã BẬT tự động bỏ qua Intro/Outro" : "Đã TẮT tự động bỏ qua", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        if (btnSkipIntroOutro != null) {
+            btnSkipIntroOutro.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    performManualSkip();
+                }
+            });
+        }
+
+        View nextBtn = findViewById(R.id.btn_next_episode);
+        if (nextBtn != null) {
+            nextBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    playNext();
+                }
+            });
+        }
+
+        playerEpisodeShelf = findViewById(R.id.playerEpisodeShelf);
+        playerEpisodeShelfScroll = findViewById(R.id.playerEpisodeShelfScroll);
+        playerEpisodeShelfContainer = findViewById(R.id.playerEpisodeShelfContainer);
+
+        if (names != null && names.size() > 1) {
+            String origTitleExtra = getIntent().getStringExtra("animeOriginalTitle");
+            TMDbUtils.resolveTvShowForVietsub(
+                0,
+                0,
+                origTitleExtra != null ? origTitleExtra : "",
+                animeName,
+                names.size(),
+                new TMDbUtils.TvPlanCallback() {
+                    @Override
+                    public void onResolved(TMDbUtils.TvShowPlan plan) {
+                        if (isFinishing() || isDestroyed()) return;
+                        playerTmdbPlan = plan;
+                        if (isEpisodeShelfVisible) {
+                            loadTmdbPreviewsForShelf();
+                        }
+                    }
+                }
+            );
+        }
+
+        View selectEpBtn = findViewById(R.id.btn_select_episode);
+        if (selectEpBtn != null) {
+            selectEpBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showEpisodeSelectionDialog();
+                }
+            });
+        }
+
+        btnPlayerSubtitles = findViewById(R.id.btn_player_subtitles);
+        setupFocusScale(btnPlayerSubtitles);
+        if (btnPlayerSubtitles != null) {
+            btnPlayerSubtitles.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showSubtitleSelectionDialog();
+                }
+            });
+        }
+
+        DefaultTimeBar exoProgress = findViewById(R.id.exo_progress);
+        if (exoProgress != null) {
+            exoProgress.setOnKeyListener(new View.OnKeyListener() {
+                @Override
+                public boolean onKey(View v, int keyCode, KeyEvent event) {
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                            long newPos = Math.max(0, player.getCurrentPosition() - 10000);
+                            player.seekTo(newPos);
+                            return true;
+                        } else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                            long duration = player.getDuration();
+                            long newPos = duration > 0 ? Math.min(duration, player.getCurrentPosition() + 10000) : player.getCurrentPosition() + 10000;
+                            player.seekTo(newPos);
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+            });
+        }
+
+
+        // Build BandwidthMeter with TransferListener to capture real-time bitrate & bytes transferred
+        bandwidthMeter = new androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(this)
+            .setResetOnNetworkTypeChange(true)
+            .build();
+        
+        bandwidthMeter.addEventListener(new android.os.Handler(android.os.Looper.getMainLooper()), new androidx.media3.exoplayer.upstream.BandwidthMeter.EventListener() {
+            @Override
+            public void onBandwidthSample(int elapsedMs, long bytesTransferred, long bitrateEstimate) {
+                totalBytesDownloaded += bytesTransferred;
+                double bps = (double) bitrateEstimate;
+                currentSpeedMbps = bps / (1000.0 * 1000.0);
+                currentSpeedMBps = bps / (8.0 * 1024.0 * 1024.0);
+                updateStreamStatsUI();
+            }
+        });
+
+        // Configure ExoPlayer with Referer and User-Agent headers to allow playback on protected video streams
+        httpDataSourceFactory = 
+            new androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+                .setConnectTimeoutMs(20000)
+                .setReadTimeoutMs(25000)
+                .setAllowCrossProtocolRedirects(true)
+                .setTransferListener(bandwidthMeter);
+
+        androidx.media3.datasource.DataSource.Factory dataSourceFactory = new androidx.media3.datasource.DataSource.Factory() {
+            @Override
+            public androidx.media3.datasource.DataSource createDataSource() {
+                return new androidx.media3.datasource.DefaultDataSource(PlayerActivity.this, httpDataSourceFactory.createDataSource());
+            }
+        };
+
+        androidx.media3.exoplayer.source.DefaultMediaSourceFactory mediaSourceFactory =
+            new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this)
+                .setDataSourceFactory(dataSourceFactory);
+
+        // Configure Renderers with Decoder Fallback to prevent HEVC/4K MediaCodec crashes
+        androidx.media3.exoplayer.DefaultRenderersFactory renderersFactory = 
+            new androidx.media3.exoplayer.DefaultRenderersFactory(this)
+                .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+                .setEnableDecoderFallback(true);
+
+        // Free poster bitmap cache before starting ExoPlayer video decoder (crucial on 2GB RAM TVs)
+        NetworkUtils.trimMemoryCache(true);
+
+        boolean is2GbOrLessTv = false;
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(android.content.Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mi);
+                is2GbOrLessTv = am.isLowRamDevice() || mi.totalMem <= 2_400_000_000L || am.getMemoryClass() <= 256;
+            }
+        } catch (Throwable ignored) {}
+
+        // Memory-safe LoadControl tuned for 2GB RAM Android TVs (prevents OOM / LMK kills during playback)
+        androidx.media3.exoplayer.DefaultLoadControl loadControl = new androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                is2GbOrLessTv ? 15000 : 20000,   // minBufferMs
+                is2GbOrLessTv ? 30000 : 50000,   // maxBufferMs
+                1500,                            // bufferForPlaybackMs (fast start)
+                2500                             // bufferForPlaybackAfterRebufferMs
+            )
+            .setTargetBufferBytes(is2GbOrLessTv ? (16 * 1024 * 1024) : (32 * 1024 * 1024))
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .setBackBuffer(is2GbOrLessTv ? 10000 : 15000, false)
+            .build();
+
+        player = new ExoPlayer.Builder(this, renderersFactory)
+            .setLoadControl(loadControl)
+            .setBandwidthMeter(bandwidthMeter)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setSeekBackIncrementMs(10000)
+            .setSeekForwardIncrementMs(10000)
+            .build();
+        playerView.setPlayer(player);
+
+        applySubtitleAppearance();
+
+        playerView.setControllerVisibilityListener(new PlayerView.ControllerVisibilityListener() {
+            @Override
+            public void onVisibilityChanged(int visibility) {
+                isControllerVisible = (visibility == View.VISIBLE);
+                if (isControllerVisible) {
+                    View playPause = findViewById(R.id.exo_play_pause);
+                    if (playPause != null && playPause.getVisibility() == View.VISIBLE) {
+                        playPause.requestFocus();
+                    }
+                    resetControllerHideTimer();
+                } else {
+                    progressHandler.removeCallbacks(hideControllerRunnable);
+                    View topBar = findViewById(R.id.playerTopBar);
+                    View centerControls = findViewById(R.id.playerCenterControls);
+                    View controlsRoot = findViewById(R.id.playerControlsRoot);
+                    if (topBar != null) topBar.setVisibility(View.VISIBLE);
+                    if (centerControls != null) centerControls.setVisibility(View.VISIBLE);
+                    if (controlsRoot != null) controlsRoot.setBackgroundColor(android.graphics.Color.parseColor("#99000000"));
+                }
+            }
+        });
+
+        player.addListener(new Player.Listener() {
+            @Override
+            public void onPlaybackStateChanged(int playbackState) {
+                if (playbackState == Player.STATE_ENDED) {
+                    // Clear saved position on completion
+                    String animeSlug = getIntent().getStringExtra("animeSlug");
+                    if (animeSlug != null && !animeSlug.isEmpty()) {
+                        getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE)
+                            .edit().remove("progress_" + animeSlug + "_" + currentIndex).apply();
+                    }
+                    playNext();
+                }
+            }
+
+            @Override
+            public void onIsPlayingChanged(boolean isPlaying) {
+                if (isPlaying) {
+                    resetControllerHideTimer();
+                    progressHandler.removeCallbacks(skipCheckerRunnable);
+                    progressHandler.post(skipCheckerRunnable);
+                    progressHandler.removeCallbacks(statsCheckerRunnable);
+                    progressHandler.post(statsCheckerRunnable);
+                } else {
+                    progressHandler.removeCallbacks(hideControllerRunnable);
+                    progressHandler.removeCallbacks(skipCheckerRunnable);
+                    progressHandler.removeCallbacks(statsCheckerRunnable);
+                }
+            }
+
+            @Override
+            public void onPlayerError(androidx.media3.common.PlaybackException error) {
+                android.util.Log.e("PlayerActivity", "ExoPlayer Error: " + error.getMessage(), error);
+                loadingLayout.setVisibility(View.GONE);
+
+                String errStr = (error.getMessage() != null ? error.getMessage() : "") + " " + error.getErrorCodeName();
+                errStr = errStr.toLowerCase();
+                boolean isCodecError = errStr.contains("mediacodec") || errStr.contains("decoder")
+                        || errStr.contains("no_exceeds_capabilities") || errStr.contains("unsupported")
+                        || errStr.contains("hevc") || errStr.contains("av1") || errStr.contains("dolby")
+                        || errStr.contains("error_code_decoder_init_failed") || errStr.contains("error_code_decoding_failed");
+
+                android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(PlayerActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+                builder.setTitle("KHÔNG THỂ PHÁT BẢN NÀY");
+                if (isCodecError) {
+                    builder.setMessage("Chip giải mã của TV không hỗ trợ codec/định dạng của bản phim này (ví dụ: AV1, 4K Dolby Vision, TrueHD, DTS).\n\nBạn hãy quay lại chọn bản 1080p hoặc H.264 (x264) để xem mượt mà!");
+                } else {
+                    builder.setMessage("Không thể phát luồng video từ nguồn này (" + error.getMessage() + ").\n\nVui lòng quay lại chọn bản phát hoặc server khác!");
+                }
+                builder.setPositiveButton("Quay lại chọn bản khác", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface dialog, int which) {
+                        finish();
+                    }
+                });
+                builder.setCancelable(false);
+                try {
+                    builder.show();
+                } catch (Exception e) {
+                    Toast.makeText(PlayerActivity.this, "Lỗi giải mã! Vui lòng chọn bản 1080p hoặc H.264 khác.", Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+
+        // Initialize hidden WebView for stream parsing with full browser capability
+        hiddenWebView.getSettings().setJavaScriptEnabled(true);
+        hiddenWebView.getSettings().setDomStorageEnabled(true);
+        hiddenWebView.getSettings().setDatabaseEnabled(true);
+        hiddenWebView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        hiddenWebView.getSettings().setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+            hiddenWebView.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+            android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(hiddenWebView, true);
+        }
+        android.webkit.CookieManager.getInstance().setAcceptCookie(true);
+
+        hiddenWebView.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface
+            public void onPlaylistCaptured(final String playlistText, final String baseUrl) {
+                android.util.Log.d("PlayerActivity", "JS Interface captured playlist from: " + baseUrl);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        processAndPlayPlaylist(playlistText, baseUrl);
+                    }
+                });
+            }
+        }, "JSInterface");
+
+        hiddenWebView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                injectCaptureScript(view);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                injectCaptureScript(view);
+            }
+
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, android.webkit.WebResourceRequest request) {
+                final String url = request.getUrl().toString();
+                android.util.Log.d("PlayerActivity", "WebView Intercept: " + url);
+                
+                // Intercept and bypass DevTools detection reload loop!
+                if (url.contains("devtools.js")) {
+                    String mockJs = "window.devtoolsDetector = { launch: function(){}, addListener: function(c){} };";
+                    return new android.webkit.WebResourceResponse(
+                        "application/javascript",
+                        "UTF-8",
+                        new java.io.ByteArrayInputStream(mockJs.getBytes())
+                    );
+                }
+
+                boolean isBase64Path = false;
+                try {
+                    String path = request.getUrl().getPath();
+                    String host = request.getUrl().getHost();
+                    if (path != null && path.startsWith("/")) {
+                        String segment = path.substring(1);
+                        if (segment.length() > 50 && !segment.contains(".") && !segment.contains("/")) {
+                            if (host == null || !host.contains("streamc")) {
+                                isBase64Path = true;
+                            }
+                        }
+                    }
+                } catch (Exception e) {}
+
+                if ((url.contains(".m3u8") || isBase64Path) && !url.contains("embed.php") && !url.contains("player.js") && !isM3u8Captured) {
+                    isM3u8Captured = true;
+                    android.util.Log.d("PlayerActivity", "Captured M3U8 Stream URL: " + url + " (isBase64Path=" + isBase64Path + ")");
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            playVideoStream(url);
+                        }
+                    });
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
+            public void onReceivedSslError(WebView view, android.webkit.SslErrorHandler handler, android.net.http.SslError error) {
+                android.util.Log.w("PlayerActivity", "WebView SSL Error: " + error.toString());
+                handler.proceed(); // Bypass SSL errors (important for older Android TV boxes)
+            }
+
+            @Override
+            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                android.util.Log.e("PlayerActivity", "WebView Error: " + description + " for URL: " + failingUrl);
+                super.onReceivedError(view, errorCode, description, failingUrl);
+            }
+        });
+
+        hiddenWebView.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage consoleMessage) {
+                android.util.Log.d("PlayerActivity", "JS Console: " + consoleMessage.message() + 
+                    " -- From line " + consoleMessage.lineNumber() + " of " + consoleMessage.sourceId());
+                return true;
+            }
+        });
+
+        // Enable web contents debugging for Chrome remote inspection
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.KITKAT) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
+
+        // Add native JavascriptInterface for devtoolsDetector to prevent page reload loops
+        hiddenWebView.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface
+            public void launch() {
+                android.util.Log.d("PlayerActivity", "JS Interface: devtoolsDetector.launch() invoked");
+            }
+            @android.webkit.JavascriptInterface
+            public void addListener(Object listener) {
+                android.util.Log.d("PlayerActivity", "JS Interface: devtoolsDetector.addListener() invoked");
+            }
+        }, "devtoolsDetector");
+
+        startEpisode();
+    }
+
+    private android.os.Handler progressHandler = new android.os.Handler();
+    private Runnable saveProgressRunnable = new Runnable() {
+        @Override
+        public void run() {
+            savePlaybackPosition();
+            progressHandler.postDelayed(this, 5000);
+        }
+    };
+
+    private Runnable skipCheckerRunnable = new Runnable() {
+        @Override
+        public void run() {
+            checkAndHandleSkip();
+            if (player != null && player.isPlaying()) {
+                progressHandler.postDelayed(this, 500);
+            }
+        }
+    };
+
+    private void updateAutoSkipToggleUI() {
+        if (btnToggleAutoSkip != null) {
+            btnToggleAutoSkip.setSelected(isAutoSkipEnabled);
+            btnToggleAutoSkip.setColorFilter(isAutoSkipEnabled ? 0xff00f076 : 0xff94a3b8);
+        }
+    }
+
+    private void resetSkipState() {
+        opStartTimeMs = -1;
+        opEndTimeMs = -1;
+        edStartTimeMs = -1;
+        edEndTimeMs = -1;
+        hasAutoSkippedOp = false;
+        hasAutoSkippedEd = false;
+        hasFetchedSkipTimes = false;
+        if (skipButtonContainer != null) skipButtonContainer.setVisibility(View.GONE);
+        if (txtAutoSkipNotice != null) txtAutoSkipNotice.setVisibility(View.GONE);
+    }
+
+    private void fetchAniSkipTimes() {
+        if (hasFetchedSkipTimes) return;
+        hasFetchedSkipTimes = true;
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    int episodeNum = extractEpisodeNumber();
+                    String queryTitle = getIntent().getStringExtra("animeOriginalTitle");
+                    if (queryTitle == null || queryTitle.trim().isEmpty()) {
+                        queryTitle = animeName;
+                    }
+                    if (queryTitle == null || queryTitle.trim().isEmpty()) return;
+
+                    // Clean search query from Vietnamese suffixes like "Phần 1", "Tập 1", "(Lồng Tiếng)", etc.
+                    String cleanTitle = queryTitle.replaceAll("(?i)(Phần|Season|SS|Part|Tập)\\s*\\d+", "")
+                        .replaceAll("\\(.*?\\)", "")
+                        .replaceAll("\\[.*?\\]", "")
+                        .trim();
+
+                    // 1. Try fetching Anime Skip Times via AniSkip V2
+                    if (currentMalId <= 0) {
+                        String jikanUrl = "https://api.jikan.moe/v4/anime?q=" + java.net.URLEncoder.encode(cleanTitle, "UTF-8") + "&limit=1";
+                        String jikanResp = NetworkUtils.fetchString(jikanUrl);
+                        if (jikanResp != null) {
+                            org.json.JSONObject jikanJson = new org.json.JSONObject(jikanResp);
+                            org.json.JSONArray dataArr = jikanJson.optJSONArray("data");
+                            if (dataArr != null && dataArr.length() > 0) {
+                                currentMalId = dataArr.getJSONObject(0).optInt("mal_id", -1);
+                                android.util.Log.d("PlayerActivity", "Found MAL ID: " + currentMalId + " for " + cleanTitle);
+                            }
+                        }
+                    }
+
+                    if (currentMalId > 0) {
+                        long totalSec = (player != null && player.getDuration() > 0) ? (player.getDuration() / 1000) : 1440;
+                        String aniskipUrl = "https://api.aniskip.com/v2/skip-times/" + currentMalId + "/" + episodeNum + 
+                            "?types=op&types=ed&types=mixed-op&types=mixed-ed&types=recap&episodeLength=" + totalSec;
+                        
+                        String aniskipResp = NetworkUtils.fetchString(aniskipUrl);
+                        if (aniskipResp != null) {
+                            org.json.JSONObject aniskipJson = new org.json.JSONObject(aniskipResp);
+                            if (aniskipJson.optBoolean("found", false)) {
+                                org.json.JSONArray results = aniskipJson.optJSONArray("results");
+                                if (results != null) {
+                                    for (int i = 0; i < results.length(); i++) {
+                                        org.json.JSONObject res = results.getJSONObject(i);
+                                        String skipType = res.optString("skipType", "");
+                                        org.json.JSONObject interval = res.optJSONObject("interval");
+                                        if (interval != null) {
+                                            double startSec = interval.optDouble("startTime", 0);
+                                            double endSec = interval.optDouble("endTime", 0);
+                                            if ("op".equalsIgnoreCase(skipType) || "mixed-op".equalsIgnoreCase(skipType) || "recap".equalsIgnoreCase(skipType)) {
+                                                opStartTimeMs = (long) (startSec * 1000);
+                                                opEndTimeMs = (long) (endSec * 1000);
+                                                android.util.Log.d("PlayerActivity", "AniSkip Intro found: " + opStartTimeMs + " -> " + opEndTimeMs);
+                                            } else if ("ed".equalsIgnoreCase(skipType) || "mixed-ed".equalsIgnoreCase(skipType)) {
+                                                edStartTimeMs = (long) (startSec * 1000);
+                                                edEndTimeMs = (long) (endSec * 1000);
+                                                android.util.Log.d("PlayerActivity", "AniSkip Outro found: " + edStartTimeMs + " -> " + edEndTimeMs);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Try fetching TV Show / Movie Skip Times from IntroDB via IMDb/TMDB query
+                    if (opStartTimeMs < 0) {
+                        try {
+                            String tmdbSearch = "https://api.themoviedb.org/3/search/tv?api_key=e69622d0fb7be43d9fb5a287c80521ca&query=" + java.net.URLEncoder.encode(cleanTitle, "UTF-8");
+                            String tmdbResp = NetworkUtils.fetchString(tmdbSearch);
+                            if (tmdbResp != null) {
+                                org.json.JSONObject tmdbJson = new org.json.JSONObject(tmdbResp);
+                                org.json.JSONArray tmdbResults = tmdbJson.optJSONArray("results");
+                                if (tmdbResults != null && tmdbResults.length() > 0) {
+                                    int tvId = tmdbResults.getJSONObject(0).optInt("id", 0);
+                                    if (tvId > 0) {
+                                        // Get external IMDb ID for this TV show
+                                        String extUrl = "https://api.themoviedb.org/3/tv/" + tvId + "/external_ids?api_key=e69622d0fb7be43d9fb5a287c80521ca";
+                                        String extResp = NetworkUtils.fetchString(extUrl);
+                                        if (extResp != null) {
+                                            String imdbId = new org.json.JSONObject(extResp).optString("imdb_id", "");
+                                            if (!imdbId.isEmpty()) {
+                                                String introDbUrl = "https://api.introdb.app/intro?imdb=" + imdbId;
+                                                String introDbResp = NetworkUtils.fetchString(introDbUrl);
+                                                if (introDbResp != null) {
+                                                    org.json.JSONObject introJson = new org.json.JSONObject(introDbResp);
+                                                    if (introJson.has("start") && introJson.has("end")) {
+                                                        opStartTimeMs = (long) (introJson.optDouble("start", 0) * 1000);
+                                                        opEndTimeMs = (long) (introJson.optDouble("end", 0) * 1000);
+                                                        android.util.Log.d("PlayerActivity", "IntroDB Intro found: " + opStartTimeMs + " -> " + opEndTimeMs);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (Exception e) {
+                            // Non-blocking fallback
+                        }
+                    }
+                } catch (Exception e) {
+                    android.util.Log.w("PlayerActivity", "Skip timestamps search error: " + e.getMessage());
+                }
+            }
+        }).start();
+    }
+
+    private int extractEpisodeNumber() {
+        try {
+            if (names != null && currentIndex < names.size()) {
+                String epName = names.get(currentIndex);
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d+").matcher(epName);
+                if (m.find()) {
+                    return Integer.parseInt(m.group());
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return currentIndex + 1;
+    }
+
+    private void checkAndHandleSkip() {
+        if (player == null) return;
+        final long pos = player.getCurrentPosition();
+        final long duration = player.getDuration();
+
+        // 1. Check OP / Intro Range
+        boolean inOpRange = false;
+        long targetOpEnd = -1;
+        if (opStartTimeMs >= 0 && opEndTimeMs > opStartTimeMs) {
+            if (pos >= opStartTimeMs && pos < opEndTimeMs) {
+                inOpRange = true;
+                targetOpEnd = opEndTimeMs;
+            }
+        } else if (duration > 600000) { // Fallback smart standard anime intro check (typically around 60s - 180s)
+            if (pos >= 60000 && pos < 150000) {
+                inOpRange = true;
+                targetOpEnd = 150000;
+            }
+        }
+
+        // 2. Check ED / Outro Range
+        boolean inEdRange = false;
+        long targetEdEnd = -1;
+        if (edStartTimeMs >= 0 && edEndTimeMs > edStartTimeMs) {
+            if (pos >= edStartTimeMs && pos < edEndTimeMs) {
+                inEdRange = true;
+                targetEdEnd = edEndTimeMs;
+            }
+        } else if (duration > 600000) { // Fallback standard outro (last 90 seconds)
+            long outroThreshold = duration - 90000;
+            if (pos >= outroThreshold && pos < duration - 5000) {
+                inEdRange = true;
+                targetEdEnd = duration - 3000;
+            }
+        }
+
+        // Auto Skip Execution or Manual Button Visibility
+        if (inOpRange) {
+            if (isAutoSkipEnabled && !hasAutoSkippedOp) {
+                hasAutoSkippedOp = true;
+                player.seekTo(targetOpEnd + 500);
+                showAutoSkipNotice("Đã tự động bỏ qua Intro");
+                hideSkipButton();
+            } else if (!isAutoSkipEnabled) {
+                showSkipButton("Bỏ qua Intro", targetOpEnd + 500);
+            }
+        } else if (inEdRange) {
+            if (isAutoSkipEnabled && !hasAutoSkippedEd) {
+                hasAutoSkippedEd = true;
+                player.seekTo(targetEdEnd);
+                showAutoSkipNotice("Đã tự động bỏ qua Outro / Ending");
+                hideSkipButton();
+            } else if (!isAutoSkipEnabled) {
+                showSkipButton("Bỏ qua Outro", targetEdEnd);
+            }
+        } else {
+            hideSkipButton();
+        }
+    }
+
+    private long currentSkipTargetMs = -1;
+
+    private void showSkipButton(final String label, final long targetMs) {
+        currentSkipTargetMs = targetMs;
+        if (skipButtonContainer != null && btnSkipIntroOutro != null) {
+            btnSkipIntroOutro.setText(label);
+            if (skipButtonContainer.getVisibility() != View.VISIBLE) {
+                skipButtonContainer.setVisibility(View.VISIBLE);
+                skipButtonContainer.animate().alpha(1.0f).setDuration(250).start();
+            }
+        }
+    }
+
+    private void hideSkipButton() {
+        if (skipButtonContainer != null && skipButtonContainer.getVisibility() == View.VISIBLE) {
+            skipButtonContainer.animate().alpha(0.0f).setDuration(250).withEndAction(new Runnable() {
+                @Override
+                public void run() {
+                    skipButtonContainer.setVisibility(View.GONE);
+                }
+            }).start();
+        }
+    }
+
+    private void performManualSkip() {
+        if (player != null && currentSkipTargetMs > 0) {
+            player.seekTo(currentSkipTargetMs);
+            hideSkipButton();
+            Toast.makeText(this, "Đã bỏ qua thành công!", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showAutoSkipNotice(final String message) {
+        if (txtAutoSkipNotice != null) {
+            txtAutoSkipNotice.setText(message);
+            txtAutoSkipNotice.setVisibility(View.VISIBLE);
+            txtAutoSkipNotice.setAlpha(0f);
+            txtAutoSkipNotice.animate().alpha(1.0f).setDuration(250).start();
+
+            txtAutoSkipNotice.removeCallbacks(hideNoticeRunnable);
+            txtAutoSkipNotice.postDelayed(hideNoticeRunnable, 2500);
+        }
+    }
+
+    private final Runnable hideNoticeRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (txtAutoSkipNotice != null && txtAutoSkipNotice.getVisibility() == View.VISIBLE) {
+                txtAutoSkipNotice.animate().alpha(0.0f).setDuration(300).withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        txtAutoSkipNotice.setVisibility(View.GONE);
+                    }
+                }).start();
+            }
+        }
+    };
+
+    private Runnable hideControllerRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (player != null && player.isPlaying() && playerView != null) {
+                playerView.hideController();
+            }
+        }
+    };
+
+    private void resetControllerHideTimer() {
+        progressHandler.removeCallbacks(hideControllerRunnable);
+        if (player != null && player.isPlaying()) {
+            progressHandler.postDelayed(hideControllerRunnable, 3000);
+        }
+    }
+
+    private void savePlaybackPosition() {
+        if (player != null) {
+            long position = player.getCurrentPosition();
+            long duration = player.getDuration();
+            if (position > 0 && duration > 0) {
+                String animeSlug = getIntent().getStringExtra("animeSlug");
+                if (animeSlug != null && !animeSlug.isEmpty()) {
+                    android.content.SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+                    // Reset progress if watched > 90% or only 5 minutes (300k ms) left
+                    if (position > duration * 0.90 || position > duration - 300000) {
+                        prefs.edit().remove("progress_" + animeSlug + "_" + currentIndex).apply();
+                    } else {
+                        prefs.edit().putLong("progress_" + animeSlug + "_" + currentIndex, position).apply();
+                    }
+                    saveToHistory();
+                }
+            }
+        }
+    }
+
+    private void saveToHistory() {
+        String animeSlug = getIntent().getStringExtra("animeSlug");
+        if (animeSlug == null || animeSlug.isEmpty()) return;
+
+        android.content.SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+        String histStr = prefs.getString("history", "[]");
+        try {
+            org.json.JSONArray histArray = new org.json.JSONArray(histStr);
+            org.json.JSONArray newArray = new org.json.JSONArray();
+
+            org.json.JSONObject item = new org.json.JSONObject();
+            item.put("slug", animeSlug);
+            item.put("name", getIntent().getStringExtra("animeName"));
+            item.put("thumb_url", getIntent().getStringExtra("animeThumb"));
+            item.put("poster_url", getIntent().getStringExtra("animeThumb"));
+            item.put("original_name", getIntent().getStringExtra("animeOriginalTitle"));
+
+            String epName = (names != null && currentIndex >= 0 && currentIndex < names.size()) ? names.get(currentIndex) : getIntent().getStringExtra("currentEpisode");
+            String epEmbed = (embeds != null && currentIndex >= 0 && currentIndex < embeds.size()) ? embeds.get(currentIndex) : "";
+
+            item.put("current_episode", epName);
+            item.put("quality", getIntent().getStringExtra("quality"));
+            item.put("season", getIntent().getIntExtra("season", 0));
+            item.put("episode", getIntent().getIntExtra("episode", 0));
+            item.put("imdb_id", getIntent().getStringExtra("imdbId"));
+            item.put("episode_index", currentIndex);
+
+            boolean isTorrent = getIntent().getBooleanExtra("is_torrent", false)
+                    || (animeSlug != null && (animeSlug.startsWith("tmdb-") || animeSlug.startsWith("tmdb_")))
+                    || "tmdb".equalsIgnoreCase(getIntent().getStringExtra("source"));
+            if (isTorrent) {
+                item.put("is_torrent", true);
+                item.put("source", "tmdb");
+            } else {
+                item.put("source", getIntent().getStringExtra("source"));
+            }
+
+            org.json.JSONObject watchedEp = new org.json.JSONObject();
+            watchedEp.put("name", epName);
+            watchedEp.put("slug", epEmbed);
+            watchedEp.put("index", currentIndex);
+            if (player != null && player.getCurrentPosition() > 0) {
+                watchedEp.put("position", player.getCurrentPosition());
+                watchedEp.put("duration", player.getDuration());
+            }
+            item.put("watchedEpisode", watchedEp);
+            item.put("watchedAt", System.currentTimeMillis());
+
+            newArray.put(item);
+
+            for (int i = 0; i < histArray.length(); i++) {
+                org.json.JSONObject oldItem = histArray.getJSONObject(i);
+                if (!animeSlug.equals(oldItem.optString("slug"))) {
+                    newArray.put(oldItem);
+                }
+            }
+
+            if (newArray.length() > 30) {
+                org.json.JSONArray limitedArray = new org.json.JSONArray();
+                for (int i = 0; i < 30; i++) {
+                    limitedArray.put(newArray.get(i));
+                }
+                newArray = limitedArray;
+            }
+
+            // Save to watched list for detailed indicator
+            String watchedKey = "watched_episodes_" + animeSlug;
+            String watchedStr = prefs.getString(watchedKey, "[]");
+            org.json.JSONArray watchedArray = new org.json.JSONArray(watchedStr);
+            boolean alreadyWatched = false;
+            if (epEmbed != null && !epEmbed.isEmpty()) {
+                for (int k = 0; k < watchedArray.length(); k++) {
+                    if (epEmbed.equals(watchedArray.getString(k))) {
+                        alreadyWatched = true;
+                        break;
+                    }
+                }
+                if (!alreadyWatched) {
+                    watchedArray.put(epEmbed);
+                }
+            }
+
+            prefs.edit()
+                .putString("history", newArray.toString())
+                .putString(watchedKey, watchedArray.toString())
+                .apply();
+            FirebaseSyncManager.syncToCloud(this);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private String formatTime(long ms) {
+        long sec = ms / 1000;
+        long min = sec / 60;
+        sec = sec % 60;
+        return String.format("%02d:%02d", min, sec);
+    }
+
+    private void setupFocusScale(final View view) {
+        if (view == null) return;
+        view.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    v.animate().scaleX(1.10f).scaleY(1.10f)
+                        .setDuration(200)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f))
+                        .start();
+                    if (v instanceof android.widget.ImageView && v.getId() != R.id.exo_play_pause) {
+                        ((android.widget.ImageView) v).setColorFilter(0xff111318);
+                    }
+                } else {
+                    v.animate().scaleX(1.0f).scaleY(1.0f)
+                        .setDuration(200)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f))
+                        .start();
+                    if (v instanceof android.widget.ImageView && v.getId() != R.id.exo_play_pause) {
+                        if (v == btnToggleAutoSkip) {
+                            ((android.widget.ImageView) v).setColorFilter(isAutoSkipEnabled ? 0xff00f076 : 0xff94a3b8);
+                        } else {
+                            ((android.widget.ImageView) v).setColorFilter(0xfff8fafc);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    private void setupDialogCardFocus(final View view) {
+        if (view == null) return;
+        view.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    v.animate().scaleX(1.01f).scaleY(1.02f)
+                        .setDuration(150)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.2f))
+                        .start();
+                    v.setElevation(4f);
+                } else {
+                    v.animate().scaleX(1.0f).scaleY(1.0f)
+                        .setDuration(150)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.2f))
+                        .start();
+                    v.setElevation(0f);
+                }
+            }
+        });
+    }
+
+    private void setupDialogButtonFocus(final View view) {
+        if (view == null) return;
+        view.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    v.animate().scaleX(1.03f).scaleY(1.03f)
+                        .setDuration(150)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.2f))
+                        .start();
+                    v.setElevation(3f);
+                } else {
+                    v.animate().scaleX(1.0f).scaleY(1.0f)
+                        .setDuration(150)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.2f))
+                        .start();
+                    v.setElevation(0f);
+                }
+            }
+        });
+    }
+
+    private void startEpisode() {
+        if (currentIndex < 0 || currentIndex >= embeds.size()) {
+            Toast.makeText(this, "Hết danh sách tập phim!", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
+
+        progressHandler.removeCallbacks(saveProgressRunnable);
+        isM3u8Captured = false;
+        currentViSubUri = null;
+        currentEnSubUri = null;
+        currentDirectViUri = null;
+        currentSubtitleReleaseName = "";
+        
+        if (player != null) {
+            player.stop();
+            player.clearMediaItems();
+        }
+        playerView.setVisibility(View.GONE);
+        loadingLayout.setVisibility(View.VISIBLE);
+        
+        String epName = names.get(currentIndex);
+        String formattedEpName = epName;
+        if (epName != null) {
+            String lower = epName.toLowerCase();
+            if (!lower.startsWith("tập") && !lower.startsWith("ep") && !lower.startsWith("tâp") && !lower.startsWith("tap")) {
+                formattedEpName = "Tập " + epName;
+            }
+        }
+        loadingText.setText("Đang giải mã luồng: " + formattedEpName);
+
+        String thumbUrl = getIntent().getStringExtra("animeThumb");
+        if (thumbUrl != null && !thumbUrl.isEmpty() && playerLoadingBackground != null) {
+            NetworkUtils.loadImage(thumbUrl, playerLoadingBackground);
+        }
+
+        // Update Title on Custom Controls Overlay
+        TextView titleText = findViewById(R.id.playerTitleText);
+        if (titleText != null) {
+            titleText.setText(animeName + " - " + formattedEpName);
+        }
+
+        // Save progress to History
+        saveToHistory();
+
+        // Load the embed URL with Referer header to satisfy server-side domain verification
+        String embedUrl = embeds.get(currentIndex);
+        String referer = getRefererForEmbed(embedUrl);
+        
+        // Dynamically configure ExoPlayer HTTP referrer for video chunks (only for web embeds, not direct Real-Debrid / Torrent streams)
+        java.util.Map<String, String> exoHeaders = new java.util.HashMap<>();
+        if (!embedUrl.contains("real-debrid.com") && !embedUrl.contains("torrentio.strem.fun")) {
+            exoHeaders.put("Referer", referer);
+        }
+        exoHeaders.put("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+        httpDataSourceFactory.setDefaultRequestProperties(exoHeaders);
+
+        if (embedUrl.contains(".m3u8") || embedUrl.endsWith(".m3u8") || embedUrl.contains(".mp4") || embedUrl.contains(".mkv") || getIntent().getBooleanExtra("is_torrent", false)) {
+            if (embedUrl.startsWith("magnet:")) {
+                try {
+                    Intent magnetIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(embedUrl));
+                    startActivity(magnetIntent);
+                    Toast.makeText(this, "Đang mở luồng Magnet Torrent...", Toast.LENGTH_LONG).show();
+                    finish();
+                    return;
+                } catch (Exception e) {
+                    android.util.Log.e("PlayerActivity", "Magnet Intent failed: " + e.getMessage());
+                    Toast.makeText(this, "Lỗi: Không tìm thấy ứng dụng hỗ trợ link Magnet (VLC, TorrServe, v.v.)", Toast.LENGTH_LONG).show();
+                    finish();
+                    return;
+                }
+            }
+            playVideoStream(embedUrl);
+            return;
+        }
+
+        // Clear WebView storage/cookies to prevent third-party players from applying stale cached progress values
+        try {
+            hiddenWebView.clearCache(true);
+            hiddenWebView.clearHistory();
+            android.webkit.WebStorage.getInstance().deleteAllData();
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                android.webkit.CookieManager.getInstance().removeAllCookies(null);
+                android.webkit.CookieManager.getInstance().flush();
+            } else {
+                android.webkit.CookieManager.getInstance().removeAllCookie();
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        java.util.Map<String, String> headers = new java.util.HashMap<>();
+        headers.put("Referer", referer);
+        hiddenWebView.loadUrl(embedUrl, headers);
+    }
+
+    private void playVideoStream(String videoUrl) {
+        hiddenWebView.stopLoading();
+        currentVideoUrl = videoUrl;
+
+        String animeSlug = getIntent().getStringExtra("animeSlug");
+        boolean isTorrent = getIntent().getBooleanExtra("is_torrent", false)
+                || (animeSlug != null && (animeSlug.startsWith("tmdb-") || animeSlug.startsWith("tmdb_")))
+                || "tmdb".equalsIgnoreCase(getIntent().getStringExtra("source"));
+        String imdbId = getIntent().getStringExtra("imdbId");
+
+        // Reset trạng thái phụ đề
+        currentViSubUri = null;
+        currentEnSubUri = null;
+        currentDirectViUri = null;
+
+        if (isTorrent || (imdbId != null && imdbId.startsWith("tt"))) {
+            // Phát video ngay lập tức để nạp buffer tức thì, tải & dịch phụ đề ngầm trong nền
+            startVideoPlayback();
+            loadTorrentSubtitles(null);
+        } else {
+            startVideoPlayback();
+        }
+    }
+
+    private void startVideoPlayback() {
+        loadingLayout.setVisibility(View.GONE);
+        playerView.setVisibility(View.VISIBLE);
+        applySubtitlesToPlayer(false); // Clean initial start, do not inherit old position!
+
+        // Restore saved position specifically for this episode
+        String animeSlug = getIntent().getStringExtra("animeSlug");
+        long savedPos = 0;
+        if (animeSlug != null && !animeSlug.isEmpty()) {
+            android.content.SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+            savedPos = prefs.getLong("progress_" + animeSlug + "_" + currentIndex, 0);
+        }
+
+        if (savedPos > 0) {
+            player.seekTo(savedPos);
+            Toast.makeText(this, "Tiếp tục xem từ " + formatTime(savedPos), Toast.LENGTH_SHORT).show();
+        } else {
+            player.seekTo(0);
+        }
+
+        // Reset Skip Timestamps & Fetch fresh metadata
+        resetSkipState();
+        fetchAniSkipTimes();
+
+        player.play();
+        playerView.requestFocus();
+
+        // Start periodic position saving & Skip checker loop
+        progressHandler.removeCallbacks(saveProgressRunnable);
+        progressHandler.postDelayed(saveProgressRunnable, 5000);
+
+        progressHandler.removeCallbacks(skipCheckerRunnable);
+        progressHandler.post(skipCheckerRunnable);
+
+        progressHandler.removeCallbacks(statsCheckerRunnable);
+        progressHandler.post(statsCheckerRunnable);
+    }
+
+    private void applySubtitlesToPlayer() {
+        applySubtitlesToPlayer(true);
+    }
+
+    private void applySubtitlesToPlayer(boolean preservePosition) {
+        if (player == null || currentVideoUrl == null || currentVideoUrl.isEmpty()) return;
+
+        MediaItem.Builder mediaItemBuilder = new MediaItem.Builder()
+            .setUri(Uri.parse(currentVideoUrl));
+
+        String lowerUrl = currentVideoUrl.toLowerCase();
+        if (lowerUrl.contains(".m3u8")) {
+            mediaItemBuilder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8);
+        } else if (lowerUrl.contains(".mp4")) {
+            mediaItemBuilder.setMimeType(androidx.media3.common.MimeTypes.VIDEO_MP4);
+        } else if (lowerUrl.contains(".mkv")) {
+            mediaItemBuilder.setMimeType(androidx.media3.common.MimeTypes.VIDEO_MATROSKA);
+        } else if (lowerUrl.contains(".webm")) {
+            mediaItemBuilder.setMimeType(androidx.media3.common.MimeTypes.VIDEO_WEBM);
+        } else if (lowerUrl.contains(".ts")) {
+            mediaItemBuilder.setMimeType(androidx.media3.common.MimeTypes.VIDEO_MP2T);
+        }
+
+        java.util.List<MediaItem.SubtitleConfiguration> subtitleConfigurations = new java.util.ArrayList<>();
+
+        if (currentViSubUri != null) {
+            MediaItem.SubtitleConfiguration viSub = new MediaItem.SubtitleConfiguration.Builder(currentViSubUri)
+                .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
+                .setLanguage("vi")
+                .setLabel("Tiếng Việt (Auto Translate)")
+                .setSelectionFlags(activeSubtitleMode == 0 ? androidx.media3.common.C.SELECTION_FLAG_DEFAULT : 0)
+                .build();
+            subtitleConfigurations.add(viSub);
+        }
+
+        if (currentEnSubUri != null) {
+            MediaItem.SubtitleConfiguration enSub = new MediaItem.SubtitleConfiguration.Builder(currentEnSubUri)
+                .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
+                .setLanguage("en")
+                .setLabel("English (Original)")
+                .setSelectionFlags(activeSubtitleMode == 1 ? androidx.media3.common.C.SELECTION_FLAG_DEFAULT : 0)
+                .build();
+            subtitleConfigurations.add(enSub);
+        }
+
+        if (currentDirectViUri != null) {
+            MediaItem.SubtitleConfiguration directViSub = new MediaItem.SubtitleConfiguration.Builder(currentDirectViUri)
+                .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
+                .setLanguage("vi-direct")
+                .setLabel("Tiếng Việt (Cộng đồng)")
+                .setSelectionFlags(activeSubtitleMode == 2 ? androidx.media3.common.C.SELECTION_FLAG_DEFAULT : 0)
+                .build();
+            subtitleConfigurations.add(directViSub);
+        }
+
+        long pos = preservePosition ? player.getCurrentPosition() : 0;
+        boolean wasPlaying = player.isPlaying();
+
+        if (!subtitleConfigurations.isEmpty()) {
+            mediaItemBuilder.setSubtitleConfigurations(subtitleConfigurations);
+        }
+
+        player.setMediaItem(mediaItemBuilder.build(), pos > 0 ? pos : 0);
+        player.prepare();
+        if (wasPlaying) {
+            player.play();
+        }
+
+        // Configure active subtitle track language selection
+        androidx.media3.common.TrackSelectionParameters.Builder paramBuilder = player.getTrackSelectionParameters().buildUpon();
+        if (activeSubtitleMode == 0 && currentViSubUri != null) {
+            paramBuilder.setPreferredTextLanguage("vi")
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false);
+        } else if (activeSubtitleMode == 1 && currentEnSubUri != null) {
+            paramBuilder.setPreferredTextLanguage("en")
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false);
+        } else if (activeSubtitleMode == 2 && currentDirectViUri != null) {
+            paramBuilder.setPreferredTextLanguage("vi-direct")
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false);
+        } else if (activeSubtitleMode == 3) {
+            paramBuilder.setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true);
+        }
+        player.setTrackSelectionParameters(paramBuilder.build());
+    }
+
+    private void loadTorrentSubtitles(final Runnable onComplete) {
+        String imdbId = getIntent().getStringExtra("imdbId");
+        if (imdbId == null || !imdbId.startsWith("tt")) {
+            if (onComplete != null) onComplete.run();
+            return;
+        }
+
+        int season = getIntent().getIntExtra("season", 0);
+        int episode = getIntent().getIntExtra("episode", 0);
+        boolean isTV = getIntent().getBooleanExtra("isTV", season > 0 && episode > 0);
+        String releaseTitle = getIntent().getStringExtra("torrentTitle");
+        String movieTitle = animeName != null ? animeName : getIntent().getStringExtra("animeName");
+
+        SubtitleTranslator.prepareSubtitles(this, movieTitle, imdbId, season, episode, isTV, releaseTitle, new SubtitleTranslator.SubtitleCallback() {
+            @Override
+            public void onProgress(final String message) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (loadingText != null && loadingLayout != null && loadingLayout.getVisibility() == View.VISIBLE) {
+                            loadingText.setText(message);
+                        } else {
+                            Toast.makeText(PlayerActivity.this, message, Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
+            }
+
+            @Override
+            public void onSuccess(final SubtitleTranslator.SubtitleResult result) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        currentViSubUri = result.viTranslatedUri;
+                        currentEnSubUri = result.enOriginalUri;
+                        currentDirectViUri = result.directViUri;
+                        currentSubtitleReleaseName = result.matchedRelease != null ? result.matchedRelease : "";
+
+                        if (onComplete != null) {
+                            onComplete.run();
+                        } else {
+                            applySubtitlesToPlayer();
+                        }
+                        Toast.makeText(PlayerActivity.this, "Đã nạp phụ đề Tiếng Việt chuẩn vai vế (Khớp 100%)", Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+
+            @Override
+            public void onError(Exception e) {
+                android.util.Log.w("PlayerActivity", "Subtitle error: " + e.getMessage());
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (onComplete != null) {
+                            onComplete.run();
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private void loadTorrentSubtitles() {
+        loadTorrentSubtitles(null);
+    }
+
+
+    private void showSubtitleSelectionDialog() {
+        java.util.ArrayList<String> options = new java.util.ArrayList<>();
+        final java.util.ArrayList<Integer> modeIndices = new java.util.ArrayList<>();
+
+        if (currentViSubUri != null) {
+            options.add("Tiếng Việt (Dịch tự động - Khớp 100%)" + (activeSubtitleMode == 0 ? "  [Đang chọn]" : ""));
+            modeIndices.add(0);
+        }
+        if (currentEnSubUri != null) {
+            String label = currentSubtitleReleaseName.isEmpty() ? "English" : currentSubtitleReleaseName;
+            options.add("Tiếng Anh (Gốc: " + label + ")" + (activeSubtitleMode == 1 ? "  [Đang chọn]" : ""));
+            modeIndices.add(1);
+        }
+        if (currentDirectViUri != null) {
+            options.add("Tiếng Việt (Bản dịch cộng đồng)" + (activeSubtitleMode == 2 ? "  [Đang chọn]" : ""));
+            modeIndices.add(2);
+        }
+        options.add("Tắt phụ đề" + (activeSubtitleMode == 3 ? "  [Đang chọn]" : ""));
+        modeIndices.add(3);
+
+        options.add("Đổi kênh âm thanh (Audio Track / AAC / AC3)");
+        modeIndices.add(105);
+
+        options.add("Font chữ phụ đề (Monospace, Sans, Serif...)");
+        modeIndices.add(102);
+
+        options.add("Cỡ chữ phụ đề (Font size: 18sp - 40sp)");
+        modeIndices.add(103);
+
+        options.add("Vị trí phụ đề (Độ cao hiển thị)");
+        modeIndices.add(104);
+
+        options.add("Đổi phong cách xưng hô (Anh-Em, Cậu-Tớ, Mày-Tao...)");
+        modeIndices.add(101);
+
+        options.add("Tải lại phụ đề (Xóa cache & Dịch mới)");
+        modeIndices.add(99);
+
+        options.add("Cài đặt Gemini AI API Key (Dịch chuyên sâu)");
+        modeIndices.add(100);
+
+        final String[] items = options.toArray(new String[0]);
+
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("CÀI ĐẶT PHỤ ĐỀ & ÂM THANH")
+            .setItems(items, new android.content.DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(android.content.DialogInterface dialog, int which) {
+                    int selectedMode = modeIndices.get(which);
+                    if (selectedMode == 99) {
+                        clearSubtitleCache();
+                        Toast.makeText(PlayerActivity.this, "Đang quét và dịch mới lại phụ đề...", Toast.LENGTH_SHORT).show();
+                        loadTorrentSubtitles();
+                    } else if (selectedMode == 100) {
+                        showGeminiApiKeyDialog();
+                    } else if (selectedMode == 101) {
+                        showPronounStyleDialog();
+                    } else if (selectedMode == 102) {
+                        showSubtitleFontDialog();
+                    } else if (selectedMode == 103) {
+                        showSubtitleSizeDialog();
+                    } else if (selectedMode == 104) {
+                        showSubtitlePositionDialog();
+                    } else if (selectedMode == 105) {
+                        showAudioTrackSelectionDialog();
+                    } else {
+                        activeSubtitleMode = selectedMode;
+                        getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE)
+                            .edit().putInt("active_subtitle_mode", activeSubtitleMode).apply();
+                        applySubtitlesToPlayer();
+                        String modeName = "Đã cập nhật phụ đề";
+                        if (selectedMode == 0) modeName = "Đã bật: Tiếng Việt (Auto Translate)";
+                        else if (selectedMode == 1) modeName = "Đã bật: Tiếng Anh gốc";
+                        else if (selectedMode == 2) modeName = "Đã bật: Tiếng Việt cộng đồng";
+                        else if (selectedMode == 3) modeName = "Đã tắt phụ đề";
+                        Toast.makeText(PlayerActivity.this, modeName, Toast.LENGTH_SHORT).show();
+                    }
+                }
+            })
+            .setNegativeButton("ĐÓNG", null)
+            .show();
+    }
+
+    private void showAudioTrackSelectionDialog() {
+        if (player == null) return;
+        androidx.media3.common.Tracks currentTracks = player.getCurrentTracks();
+        final java.util.ArrayList<androidx.media3.common.TrackGroup> audioGroups = new java.util.ArrayList<>();
+        final java.util.ArrayList<Integer> trackIndices = new java.util.ArrayList<>();
+        java.util.ArrayList<String> audioNames = new java.util.ArrayList<>();
+
+        for (androidx.media3.common.Tracks.Group group : currentTracks.getGroups()) {
+            if (group.getType() == androidx.media3.common.C.TRACK_TYPE_AUDIO) {
+                for (int i = 0; i < group.length; i++) {
+                    androidx.media3.common.Format format = group.getTrackFormat(i);
+                    String label = format.label != null ? format.label : "";
+                    String lang = format.language != null ? format.language : "Không rõ";
+                    String mime = format.sampleMimeType != null ? format.sampleMimeType.replace("audio/", "") : "";
+                    String isSelected = group.isTrackSelected(i) ? "  ✓" : "";
+                    
+                    String display = (lang.toUpperCase() + " • " + mime.toUpperCase() + (label.isEmpty() ? "" : " (" + label + ")") + isSelected);
+                    audioNames.add(display);
+                    audioGroups.add(group.getMediaTrackGroup());
+                    trackIndices.add(i);
+                }
+            }
+        }
+
+        if (audioNames.isEmpty()) {
+            Toast.makeText(this, "Không tìm thấy track âm thanh bổ sung!", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("CHỌN KÊNH ÂM THANH (AUDIO TRACK)")
+            .setItems(audioNames.toArray(new String[0]), new android.content.DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(android.content.DialogInterface dialog, int which) {
+                    androidx.media3.common.TrackGroup selectedGroup = audioGroups.get(which);
+                    int trackIdx = trackIndices.get(which);
+                    androidx.media3.common.TrackSelectionOverride override = 
+                        new androidx.media3.common.TrackSelectionOverride(selectedGroup, java.util.Collections.singletonList(trackIdx));
+                    player.setTrackSelectionParameters(
+                        player.getTrackSelectionParameters().buildUpon().setOverrideForType(override).build()
+                    );
+                    Toast.makeText(PlayerActivity.this, "Đã chuyển sang kênh âm thanh đã chọn", Toast.LENGTH_SHORT).show();
+                }
+            })
+            .show();
+    }
+
+    private void applySubtitleAppearance() {
+        if (playerView == null || playerView.getSubtitleView() == null) return;
+        android.content.SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+        String fontType = prefs.getString("sub_font_type", "monospace");
+        float fontSize = prefs.getFloat("sub_font_size", 25f);
+        float bottomPadding = prefs.getFloat("sub_vertical_pos", 0.08f);
+
+        android.graphics.Typeface tf;
+        if ("sans_serif".equals(fontType)) {
+            tf = android.graphics.Typeface.SANS_SERIF;
+        } else if ("serif".equals(fontType)) {
+            tf = android.graphics.Typeface.SERIF;
+        } else if ("be_vietnam".equals(fontType)) {
+            try {
+                tf = androidx.core.content.res.ResourcesCompat.getFont(this, R.font.be_vietnam_pro_bold);
+            } catch (Exception e) {
+                tf = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+            }
+        } else {
+            tf = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        }
+
+        androidx.media3.ui.CaptionStyleCompat style = new androidx.media3.ui.CaptionStyleCompat(
+            0xffffffff,
+            0x00000000,
+            0x00000000,
+            androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+            0xff000000,
+            tf
+        );
+        playerView.getSubtitleView().setStyle(style);
+        playerView.getSubtitleView().setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, fontSize);
+        playerView.getSubtitleView().setBottomPaddingFraction(bottomPadding);
+    }
+
+    private void showSubtitleFontDialog() {
+        final String[] fontOptions = {
+            "Monospace / Đơn cách (Mặc định)",
+            "Sans-Serif (Hiện đại / Không chân)",
+            "BeVietnam Pro (Bo tròn / Dễ đọc)",
+            "Serif (Cổ điển / Có chân)"
+        };
+        final String[] fontKeys = {"monospace", "sans_serif", "be_vietnam", "serif"};
+
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("CHỌN FONT CHỮ PHỤ ĐỀ")
+            .setItems(fontOptions, new android.content.DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(android.content.DialogInterface dialog, int which) {
+                    getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE)
+                        .edit().putString("sub_font_type", fontKeys[which]).apply();
+                    applySubtitleAppearance();
+                    Toast.makeText(PlayerActivity.this, "Đã chọn: " + fontOptions[which], Toast.LENGTH_SHORT).show();
+                }
+            })
+            .setNegativeButton("ĐÓNG", null)
+            .show();
+    }
+
+    private void showSubtitleSizeDialog() {
+        final String[] sizeOptions = {
+            "Nhỏ gọn (18sp)",
+            "Vừa phải (22sp)",
+            "Tiêu chuẩn (25sp - Mặc định)",
+            "Lớn (29sp)",
+            "Rất lớn (34sp)",
+            "Khổng lồ (40sp)"
+        };
+        final float[] sizeValues = {18f, 22f, 25f, 29f, 34f, 40f};
+
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("CHỌN CỠ CHỮ PHỤ ĐỀ")
+            .setItems(sizeOptions, new android.content.DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(android.content.DialogInterface dialog, int which) {
+                    getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE)
+                        .edit().putFloat("sub_font_size", sizeValues[which]).apply();
+                    applySubtitleAppearance();
+                    Toast.makeText(PlayerActivity.this, "Đã chọn kích thước: " + sizeOptions[which], Toast.LENGTH_SHORT).show();
+                }
+            })
+            .setNegativeButton("ĐÓNG", null)
+            .show();
+    }
+
+    private void showSubtitlePositionDialog() {
+        final String[] posOptions = {
+            "Sát mép dưới (4%)",
+            "Tiêu chuẩn (8% - Mặc định)",
+            "Nâng cao vừa (14%)",
+            "Nâng cao nhiều (20% - Tránh che sub gốc)"
+        };
+        final float[] posValues = {0.04f, 0.08f, 0.14f, 0.20f};
+
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("VỊ TRÍ PHỤ ĐỀ (ĐỘ CAO)")
+            .setItems(posOptions, new android.content.DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(android.content.DialogInterface dialog, int which) {
+                    getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE)
+                        .edit().putFloat("sub_vertical_pos", posValues[which]).apply();
+                    applySubtitleAppearance();
+                    Toast.makeText(PlayerActivity.this, "Đã cập nhật vị trí: " + posOptions[which], Toast.LENGTH_SHORT).show();
+                }
+            })
+            .setNegativeButton("ĐÓNG", null)
+            .show();
+    }
+
+    private void clearSubtitleCache() {
+        try {
+            java.io.File cacheDir = getCacheDir();
+            if (cacheDir != null && cacheDir.isDirectory()) {
+                java.io.File[] files = cacheDir.listFiles();
+                if (files != null) {
+                    for (java.io.File f : files) {
+                        if (f.getName().startsWith("sub_") && f.getName().endsWith(".vtt")) {
+                            f.delete();
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void showPronounStyleDialog() {
+        if (currentViSubUri == null) {
+            Toast.makeText(this, "Chưa có phụ đề Tiếng Việt để áp dụng phong cách!", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final String[] styles = {
+            "Cậu - Tớ (Bạn bè / Phổ thông)",
+            "Anh - Em (Tình cảm / Nam chính)",
+            "Em - Anh (Nữ chính)",
+            "Mày - Tao (Hành động / Bụi bặm)",
+            "Ta - Ngươi (Cổ trang / Hoàng gia)",
+            "Tôi - Cậu (Lịch sự / Công sở)"
+        };
+
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("CHỌN PHONG CÁCH XƯNG HÔ")
+            .setItems(styles, new android.content.DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(android.content.DialogInterface dialog, int which) {
+                    try {
+                        java.io.File src = new java.io.File(currentViSubUri.getPath());
+                        java.io.File styledFile = new java.io.File(getCacheDir(), "sub_vi_styled_" + which + "_" + System.currentTimeMillis() + ".vtt");
+                        SubtitleTranslator.convertVttPronounStyle(src, styledFile, which);
+                        if (styledFile.exists() && styledFile.length() > 100) {
+                            currentViSubUri = android.net.Uri.fromFile(styledFile);
+                            applySubtitlesToPlayer();
+                            Toast.makeText(PlayerActivity.this, "Đã chuyển sang phong cách: " + styles[which], Toast.LENGTH_SHORT).show();
+                        }
+                    } catch (Exception e) {
+                        Toast.makeText(PlayerActivity.this, "Lỗi chuyển đổi phong cách: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    }
+                }
+            })
+            .setNegativeButton("HỦY", null)
+            .show();
+    }
+
+    private void showGeminiApiKeyDialog() {
+        final android.content.SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+        String currentKey = prefs.getString("gemini_api_key", "");
+
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setHint("Dán Gemini API Key từ Google AI Studio (AIzaSy...)");
+        input.setText(currentKey);
+        input.setTextColor(0xffffffff);
+        input.setHintTextColor(0xff9ca3af);
+
+        android.widget.FrameLayout container = new android.widget.FrameLayout(this);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        container.setPadding(pad, pad / 2, pad, pad / 2);
+        container.addView(input);
+
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("CẤU HÌNH GEMINI AI KEY")
+            .setMessage("Lưu ý: API Key của Google AI Studio BẮT ĐẦU BẰNG 'AIzaSy...'.\n\nBạn có thể lấy miễn phí tại https://aistudio.google.com -> 'Get API key'.")
+            .setView(container)
+            .setPositiveButton("LƯU & DỊCH LẠI", new android.content.DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(android.content.DialogInterface dialog, int which) {
+                    String key = input.getText().toString().trim();
+                    prefs.edit().putString("gemini_api_key", key).apply();
+                    clearSubtitleCache();
+                    Toast.makeText(PlayerActivity.this, "Đã lưu API Key! Đang nạp lại phụ đề...", Toast.LENGTH_SHORT).show();
+                    loadTorrentSubtitles();
+                }
+            })
+            .setNegativeButton("HỦY", null)
+            .show();
+    }
+
+
+
+    private void playNext() {
+        String animeSlug = getIntent().getStringExtra("animeSlug");
+        boolean isTorrent = getIntent().getBooleanExtra("is_torrent", false)
+                || (animeSlug != null && (animeSlug.startsWith("tmdb-") || animeSlug.startsWith("tmdb_")))
+                || "tmdb".equalsIgnoreCase(getIntent().getStringExtra("source"));
+        String imdbId = getIntent().getStringExtra("imdbId");
+        int season = getIntent().getIntExtra("season", currentSeason);
+        int episode = getIntent().getIntExtra("episode", currentEpisode);
+        boolean isTV = getIntent().getBooleanExtra("isTV", season > 0 && episode > 0);
+
+        if ((isTorrent || (imdbId != null && imdbId.startsWith("tt"))) && isTV && episode > 0) {
+            // Tự động chuyển sang tập Torrent tiếp theo
+            playNextTorrentEpisode(imdbId, season, episode + 1);
+            return;
+        }
+
+        if (currentIndex + 1 < embeds.size()) {
+            savePlaybackPosition();
+            currentIndex++;
+            startEpisode();
+        } else {
+            Toast.makeText(this, "Bạn đã xem hết tập phim cuối cùng!", Toast.LENGTH_SHORT).show();
+            finish();
+        }
+    }
+
+    private void playNextTorrentEpisode(final String imdbId, final int season, final int nextEpisode) {
+        if (loadingLayout != null) {
+            loadingLayout.setVisibility(View.VISIBLE);
+            loadingText.setText("Đang tự động tìm nguồn tập " + nextEpisode + "...");
+        }
+        if (player != null) {
+            player.stop();
+        }
+        if (playerView != null) {
+            playerView.setVisibility(View.GONE);
+        }
+
+        final String lastReleaseTitle = getIntent().getStringExtra("torrentTitle");
+        android.content.SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+        String rdKey = prefs.getString("rd_api_key", TorrentioUtils.DEFAULT_RD_KEY);
+
+        TorrentioUtils.fetchStreams(imdbId, season, nextEpisode, true, rdKey, new TorrentioUtils.TorrentCallback() {
+            @Override
+            public void onSuccess(final java.util.ArrayList<TorrentioUtils.TorrentStream> streams) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (streams == null || streams.isEmpty()) {
+                            Toast.makeText(PlayerActivity.this, "Không tìm thấy nguồn tập " + nextEpisode + "!", Toast.LENGTH_SHORT).show();
+                            finish();
+                            return;
+                        }
+
+                        // Chọn nguồn tốt nhất:
+                        // 1. Cùng Release Group / Tương đồng với bản tập trước
+                        // 2. Độ tương thích giải mã TV cao nhất
+                        // 3. Real-Debrid / Vietsub có sẵn
+                        TorrentioUtils.TorrentStream bestStream = streams.get(0);
+                        int bestScore = -9999;
+
+                        for (TorrentioUtils.TorrentStream s : streams) {
+                            int score = DeviceCodecUtils.getHardwareCompatibilityScore(s.title);
+                            if (s.isRealDebrid) score += 30;
+
+                            // Match release group (ví dụ: Erai-raws, SubsPlease, PSA, GalaxyTV, MeGusta...)
+                            if (lastReleaseTitle != null && !lastReleaseTitle.isEmpty()) {
+                                String group = extractReleaseGroup(lastReleaseTitle);
+                                if (!group.isEmpty() && s.title.toLowerCase().contains(group.toLowerCase())) {
+                                    score += 50;
+                                }
+                                // Match quality (1080p, 720p, 2160p)
+                                if (lastReleaseTitle.contains("1080p") && s.title.contains("1080p")) score += 20;
+                                else if (lastReleaseTitle.contains("720p") && s.title.contains("720p")) score += 20;
+                                else if (lastReleaseTitle.contains("2160p") && s.title.contains("2160p")) score += 20;
+                            }
+
+                            if (score > bestScore) {
+                                bestScore = score;
+                                bestStream = s;
+                            }
+                        }
+
+                        // Cập nhật Intent data cho tập mới
+                        currentEpisode = nextEpisode;
+                        getIntent().putExtra("episode", nextEpisode);
+                        getIntent().putExtra("torrentTitle", bestStream.title);
+                        getIntent().putExtra("quality", bestStream.quality);
+
+                        String epLabel = "Tập " + nextEpisode + (season > 1 ? " (Mùa " + season + ")" : "");
+                        getIntent().putExtra("currentEpisode", epLabel);
+
+                        TextView titleText = findViewById(R.id.playerTitleText);
+                        if (titleText != null) {
+                            titleText.setText(animeName + " - " + epLabel);
+                        }
+
+                        String playTarget = (bestStream.streamUrl != null && !bestStream.streamUrl.isEmpty()) 
+                                ? bestStream.streamUrl : bestStream.magnetUri;
+                        
+                        saveToHistory();
+                        playVideoStream(playTarget);
+                    }
+                });
+            }
+
+            @Override
+            public void onError(final Exception e) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        Toast.makeText(PlayerActivity.this, "Không thể tải tập tiếp theo: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        finish();
+                    }
+                });
+            }
+        });
+    }
+
+    private String extractReleaseGroup(String title) {
+        if (title == null || title.isEmpty()) return "";
+        java.util.regex.Matcher m1 = java.util.regex.Pattern.compile("^\\[([^\\]]+)\\]").matcher(title.trim());
+        if (m1.find()) return m1.group(1);
+        java.util.regex.Matcher m2 = java.util.regex.Pattern.compile("-([A-Za-z0-9_]+)(?:\\[.*?\\])?$").matcher(title.trim());
+        if (m2.find()) return m2.group(1);
+        return "";
+    }
+
+    private void playEpisodeAtIndex(int index) {
+        if (index >= 0 && index < embeds.size()) {
+            savePlaybackPosition();
+            currentIndex = index;
+            startEpisode();
+        }
+    }
+
+    private void showEpisodeSelectionDialog() {
+        showEpisodeShelf();
+    }
+
+    private void showEpisodeShelf() {
+        if (playerEpisodeShelf == null || playerEpisodeShelfContainer == null || names == null || names.size() <= 1) {
+            return;
+        }
+        if (isEpisodeShelfVisible) return;
+        isEpisodeShelfVisible = true;
+
+        if (playerView != null) {
+            playerView.hideController();
+        }
+
+        buildEpisodeShelfItems();
+
+        playerEpisodeShelf.setVisibility(View.VISIBLE);
+        playerEpisodeShelf.setAlpha(0f);
+        playerEpisodeShelf.setTranslationY(180f);
+        playerEpisodeShelf.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(220)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f))
+            .start();
+
+        if (playerTmdbPlan != null) {
+            loadTmdbPreviewsForShelf();
+        }
+    }
+
+    private void hideEpisodeShelf() {
+        if (!isEpisodeShelfVisible || playerEpisodeShelf == null) return;
+        isEpisodeShelfVisible = false;
+        playerEpisodeShelf.animate()
+            .alpha(0f)
+            .translationY(180f)
+            .setDuration(180)
+            .withEndAction(new Runnable() {
+                @Override
+                public void run() {
+                    if (playerEpisodeShelf != null && !isEpisodeShelfVisible) {
+                        playerEpisodeShelf.setVisibility(View.GONE);
+                    }
+                }
+            })
+            .start();
+    }
+
+    private void buildEpisodeShelfItems() {
+        if (playerEpisodeShelfContainer == null || names == null) return;
+        playerEpisodeShelfContainer.removeAllViews();
+        shelfThumbViews.clear();
+        shelfSubViews.clear();
+
+        int total = names.size();
+        // Keep window lightweight (max 30 cards around current episode) for smooth TV 2017 performance
+        if (total <= 40) {
+            shelfWindowStart = 0;
+            shelfWindowEnd = total;
+        } else {
+            shelfWindowStart = Math.max(0, currentIndex - 5);
+            shelfWindowEnd = Math.min(total, shelfWindowStart + 30);
+        }
+
+        final float density = getResources().getDisplayMetrics().density;
+        android.view.LayoutInflater inflater = android.view.LayoutInflater.from(this);
+        final View[] focusTargetRef = new View[1];
+        int preferredFocusIdx = (currentIndex + 1 < shelfWindowEnd) ? (currentIndex + 1) : currentIndex;
+
+        for (int i = shelfWindowStart; i < shelfWindowEnd; i++) {
+            final int epIdx = i;
+            final int epNum1Based = i + 1;
+            String rawName = names.get(i);
+            String epLabel = (!rawName.toLowerCase().startsWith("tập") && !rawName.toLowerCase().startsWith("ep"))
+                    ? ("Tập " + rawName) : rawName;
+            final boolean isCurrent = (i == currentIndex);
+
+            View card = inflater.inflate(R.layout.item_episode_card, playerEpisodeShelfContainer, false);
+            android.widget.ImageView epThumb = card.findViewById(R.id.episodeThumb);
+            TextView epText = card.findViewById(R.id.episodeText);
+            TextView epSub = card.findViewById(R.id.episodeSubTitle);
+
+            if (epText != null) {
+                epText.setText(isCurrent ? ("Đang phát • " + epLabel) : epLabel);
+                epText.setTextColor(isCurrent ? 0xff00f076 : 0xfff8fafc);
+            }
+            String fallbackThumb = getIntent().getStringExtra("animeThumb");
+            if (epThumb != null && fallbackThumb != null && !fallbackThumb.isEmpty()) {
+                NetworkUtils.loadImage(fallbackThumb, epThumb, 280, 158);
+            }
+            if (epThumb != null) shelfThumbViews.put(epNum1Based, epThumb);
+            if (epSub != null) shelfSubViews.put(epNum1Based, epSub);
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                (int) (192 * density),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            lp.setMargins(0, 0, (int) (12 * density), 0);
+            card.setLayoutParams(lp);
+
+            card.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override
+                public void onFocusChange(View v, boolean hasFocus) {
+                    if (hasFocus) {
+                        v.animate().scaleX(1.07f).scaleY(1.07f).setDuration(170).start();
+                        if (playerEpisodeShelfScroll != null) {
+                            int targetX = Math.max(0, v.getLeft() - (playerEpisodeShelfScroll.getWidth() - v.getWidth()) / 2);
+                            playerEpisodeShelfScroll.smoothScrollTo(targetX, 0);
+                        }
+                    } else {
+                        v.animate().scaleX(1.0f).scaleY(1.0f).setDuration(170).start();
+                    }
+                }
+            });
+
+            card.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    hideEpisodeShelf();
+                    if (epIdx != currentIndex) {
+                        playEpisodeAtIndex(epIdx);
+                    }
+                }
+            });
+
+            if (i == preferredFocusIdx) {
+                focusTargetRef[0] = card;
+            }
+            playerEpisodeShelfContainer.addView(card);
+        }
+
+        if (focusTargetRef[0] != null && playerEpisodeShelfScroll != null) {
+            playerEpisodeShelfScroll.post(new Runnable() {
+                @Override
+                public void run() {
+                    View target = focusTargetRef[0];
+                    if (target != null && playerEpisodeShelfScroll != null) {
+                        int targetX = Math.max(0, target.getLeft() - (playerEpisodeShelfScroll.getWidth() - target.getWidth()) / 2);
+                        playerEpisodeShelfScroll.scrollTo(targetX, 0);
+                        target.requestFocus();
+                    }
+                }
+            });
+        }
+    }
+
+    private void loadTmdbPreviewsForShelf() {
+        if (playerTmdbPlan == null || shelfWindowEnd <= shelfWindowStart) return;
+        TMDbUtils.fetchEpisodePreviewsForRange(
+            playerTmdbPlan,
+            shelfWindowStart + 1,
+            shelfWindowEnd,
+            new TMDbUtils.EpisodeRangeCallback() {
+                @Override
+                public void onLoaded(java.util.Map<Integer, TMDbUtils.EpisodeMeta> episodesByNumber) {
+                    if (isFinishing() || isDestroyed() || !isEpisodeShelfVisible) return;
+                    for (java.util.Map.Entry<Integer, TMDbUtils.EpisodeMeta> entry : episodesByNumber.entrySet()) {
+                        int epNum = entry.getKey();
+                        TMDbUtils.EpisodeMeta meta = entry.getValue();
+                        if (meta == null) continue;
+                        android.widget.ImageView thumbView = shelfThumbViews.get(epNum);
+                        if (thumbView != null && meta.stillUrl != null && !meta.stillUrl.isEmpty()) {
+                            NetworkUtils.loadImage(meta.stillUrl, thumbView, 280, 158);
+                        }
+                        TextView subView = shelfSubViews.get(epNum);
+                        if (subView != null && meta.title != null && !meta.title.isEmpty()) {
+                            subView.setText(meta.title);
+                            subView.setVisibility(View.VISIBLE);
+                        }
+                    }
+                }
+            }
+        );
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        progressHandler.removeCallbacks(saveProgressRunnable);
+        progressHandler.removeCallbacks(skipCheckerRunnable);
+        progressHandler.removeCallbacks(statsCheckerRunnable);
+        savePlaybackPosition();
+        if (player != null) {
+            player.pause();
+        }
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            NetworkUtils.trimMemoryCache(true);
+        }
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        NetworkUtils.trimMemoryCache(true);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        shelfThumbViews.clear();
+        shelfSubViews.clear();
+        playerTmdbPlan = null;
+        NetworkUtils.clearPendingImageLoads();
+        progressHandler.removeCallbacks(saveProgressRunnable);
+        progressHandler.removeCallbacks(skipCheckerRunnable);
+        progressHandler.removeCallbacks(statsCheckerRunnable);
+        if (player != null) {
+            player.release();
+            player = null;
+        }
+        if (hiddenWebView != null) {
+            hiddenWebView.destroy();
+        }
+    }
+
+    private void updateStreamStatsUI() {
+        if (player == null) return;
+
+        long currentPos = player.getCurrentPosition();
+        long bufferedPos = player.getBufferedPosition();
+        long duration = player.getDuration();
+
+        long bufferAheadMs = Math.max(0, bufferedPos - currentPos);
+        
+        int bufferPercent = 0;
+        if (duration > 0) {
+            bufferPercent = (int) ((bufferedPos * 100) / duration);
+            if (bufferPercent > 100) bufferPercent = 100;
+        }
+
+        // Formatted network speed (MB/s or KB/s)
+        String speedDisplay;
+        if (currentSpeedMBps >= 1.0) {
+            speedDisplay = String.format(java.util.Locale.US, "%.2f MB/s", currentSpeedMBps);
+        } else if (currentSpeedMBps > 0.0) {
+            double kbps = currentSpeedMBps * 1024.0;
+            speedDisplay = String.format(java.util.Locale.US, "%.0f KB/s", kbps);
+        } else {
+            speedDisplay = "0 KB/s";
+        }
+
+        // Formatted total downloaded bytes
+        String dataDownloadedDisplay;
+        double mbDownloaded = totalBytesDownloaded / (1024.0 * 1024.0);
+        if (mbDownloaded >= 1024.0) {
+            dataDownloadedDisplay = String.format(java.util.Locale.US, "%.2f GB", mbDownloaded / 1024.0);
+        } else {
+            dataDownloadedDisplay = String.format(java.util.Locale.US, "%.1f MB", mbDownloaded);
+        }
+
+        // Video format / resolution
+        String resDisplay = "Đang tải";
+        try {
+            androidx.media3.common.Format format = player.getVideoFormat();
+            if (format != null && format.width > 0 && format.height > 0) {
+                resDisplay = format.width + "x" + format.height;
+                if (format.frameRate > 0) {
+                    resDisplay += " (" + (int) format.frameRate + "fps)";
+                }
+            } else {
+                String qualityExtra = getIntent().getStringExtra("quality");
+                if (qualityExtra != null && !qualityExtra.isEmpty()) {
+                    resDisplay = qualityExtra;
+                }
+            }
+        } catch (Exception ignored) {}
+
+        // Buffer text display: If duration is not yet known or short buffer, show buffer ahead seconds
+        long aheadSec = bufferAheadMs / 1000;
+        String bufferText;
+        if (duration > 0 && bufferPercent > 0) {
+            bufferText = bufferPercent + "% (" + aheadSec + "s đệm trước)";
+        } else if (aheadSec > 0) {
+            bufferText = aheadSec + "s đệm trước";
+        } else {
+            bufferText = "Đang nạp luồng...";
+        }
+
+        // Update HUD text
+        if (txtStatSpeed != null) {
+            txtStatSpeed.setText("Tốc độ mạng: " + speedDisplay + " (" + String.format(java.util.Locale.US, "%.1f Mbps", currentSpeedMbps) + ")");
+        }
+        if (txtStatBufferPercent != null) {
+            txtStatBufferPercent.setText("Đã tải vào đệm: " + bufferText);
+        }
+        if (txtStatResolution != null) {
+            txtStatResolution.setText("Độ phân giải: " + resDisplay);
+        }
+        if (txtStatDownloadedBytes != null) {
+            txtStatDownloadedBytes.setText("Dữ liệu đã nhận: " + dataDownloadedDisplay);
+        }
+
+        // Speed button hidden for clean minimalist player header
+        if (btnStreamStats != null) {
+            btnStreamStats.setVisibility(View.GONE);
+        }
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            int keyCode = event.getKeyCode();
+
+            // Handle YouTube-style bottom episode shelf navigation first
+            if (isEpisodeShelfVisible) {
+                if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                    hideEpisodeShelf();
+                    return true;
+                }
+                return super.dispatchKeyEvent(event);
+            }
+
+            if (keyCode == KeyEvent.KEYCODE_BACK) {
+                finish();
+                return true;
+            }
+
+            resetControllerHideTimer();
+
+            if (player != null && playerView != null) {
+                View topBar = findViewById(R.id.playerTopBar);
+                View centerControls = findViewById(R.id.playerCenterControls);
+                View controlsRoot = findViewById(R.id.playerControlsRoot);
+
+                boolean isSeekingOnly = isControllerVisible && (centerControls != null && centerControls.getVisibility() != View.VISIBLE);
+
+                // If controller is visible and user presses DOWN from timeline, open YouTube-style episode shelf
+                if (isControllerVisible && !isSeekingOnly && keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    View focused = getCurrentFocus();
+                    if (focused != null && focused.getId() == R.id.exo_progress && names != null && names.size() > 1) {
+                        showEpisodeShelf();
+                        return true;
+                    }
+                }
+
+                if (!isControllerVisible || isSeekingOnly) {
+                    // D-pad Down -> Open YouTube-style Episode Preview Shelf directly (if series has > 1 episode)
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && names != null && names.size() > 1) {
+                        showEpisodeShelf();
+                        return true;
+                    }
+
+                    // D-pad Up (or Down for single movie) -> Show/Restore full controls
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                        if (topBar != null) topBar.setVisibility(View.VISIBLE);
+                        if (centerControls != null) centerControls.setVisibility(View.VISIBLE);
+                        if (controlsRoot != null) controlsRoot.setBackgroundResource(R.drawable.bg_player_controls_scrim);
+                        playerView.showController();
+                        return true;
+                    }
+
+                    // Press OK / Enter / Space -> Show/Restore full controls & play/pause
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_SPACE) {
+                        if (topBar != null) topBar.setVisibility(View.VISIBLE);
+                        if (centerControls != null) centerControls.setVisibility(View.VISIBLE);
+                        if (controlsRoot != null) controlsRoot.setBackgroundResource(R.drawable.bg_player_controls_scrim);
+                        playerView.showController();
+                        if (player.isPlaying()) {
+                            player.pause();
+                        } else {
+                            player.play();
+                        }
+                        return true;
+                    }
+
+                    // D-pad Left / Right -> Seek and only show progress bar (hide controls and center buttons), keep background transparent
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                        if (topBar != null) topBar.setVisibility(View.INVISIBLE);
+                        if (centerControls != null) centerControls.setVisibility(View.INVISIBLE);
+                        if (controlsRoot != null) controlsRoot.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                        
+                        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                            long newPos = Math.max(0, player.getCurrentPosition() - 10000);
+                            player.seekTo(newPos);
+                        } else {
+                            long duration = player.getDuration();
+                            long newPos = duration > 0 ? Math.min(duration, player.getCurrentPosition() + 10000) : player.getCurrentPosition() + 10000;
+                            player.seekTo(newPos);
+                        }
+                        playerView.showController();
+                        return true;
+                    }
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    private void injectCaptureScript(WebView view) {
+        String script = "(function() {" +
+            "if (window.hasInjectedCapture) return;" +
+            "window.hasInjectedCapture = true;" +
+            "console.log('Injecting capture script');" +
+            "try {" +
+            "  var oldCreate = URL.createObjectURL;" +
+            "  URL.createObjectURL = function(blob) {" +
+            "    var url = oldCreate.apply(this, arguments);" +
+            "    var reader = new FileReader();" +
+            "    reader.onload = function() {" +
+            "      var text = reader.result;" +
+            "      if (text && text.indexOf('#EXTM3U') !== -1) {" +
+            "        window.JSInterface.onPlaylistCaptured(text, url);" +
+            "      }" +
+            "    };" +
+            "    reader.readAsText(blob);" +
+            "    return url;" +
+            "  };" +
+            "} catch(e) { console.error('Failed to hook createObjectURL', e); }" +
+            "try {" +
+            "  var oldOpen = XMLHttpRequest.prototype.open;" +
+            "  XMLHttpRequest.prototype.open = function(method, url) {" +
+            "    this._url = url;" +
+            "    return oldOpen.apply(this, arguments);" +
+            "  };" +
+            "  var oldSend = XMLHttpRequest.prototype.send;" +
+            "  XMLHttpRequest.prototype.send = function() {" +
+            "    var self = this;" +
+            "    var oldChange = this.onreadystatechange;" +
+            "    this.onreadystatechange = function() {" +
+            "      if (self.readyState === 4) {" +
+            "        try {" +
+            "          var text = self.responseText;" +
+            "          if (text && text.indexOf('#EXTM3U') !== -1) {" +
+            "            window.JSInterface.onPlaylistCaptured(text, self._url);" +
+            "          }" +
+            "        } catch(e) {}" +
+            "      }" +
+            "      if (oldChange) oldChange.apply(this, arguments);" +
+            "    };" +
+            "    return oldSend.apply(this, arguments);" +
+            "  };" +
+            "} catch(e) { console.error('Failed to hook XHR', e); }" +
+            "})();";
+        view.evaluateJavascript(script, null);
+    }
+
+    private void processAndPlayPlaylist(String playlistText, String baseUrl) {
+        if (isM3u8Captured) return;
+        isM3u8Captured = true;
+
+        // Convert relative URLs inside playlist to absolute URLs
+        StringBuilder newPlaylist = new StringBuilder();
+        String[] lines = playlistText.split("\n");
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+                    trimmed = resolveRelativeUrl(baseUrl, trimmed);
+                }
+            }
+            newPlaylist.append(trimmed).append("\n");
+        }
+
+        // Save HLS playlist to local stream.m3u8 file
+        java.io.File cacheFile = new java.io.File(getCacheDir(), "stream.m3u8");
+        try (java.io.FileWriter writer = new java.io.FileWriter(cacheFile)) {
+            writer.write(newPlaylist.toString());
+            android.util.Log.d("PlayerActivity", "Saved playlist to: " + cacheFile.getAbsolutePath());
+            playVideoStream(Uri.fromFile(cacheFile).toString());
+        } catch (Exception e) {
+            e.printStackTrace();
+            playVideoStream(baseUrl);
+        }
+    }
+
+    private String resolveRelativeUrl(String baseUrl, String relativePath) {
+        try {
+            java.net.URL base = new java.net.URL(baseUrl);
+            java.net.URL absolute = new java.net.URL(base, relativePath);
+            return absolute.toString();
+        } catch (Exception e) {
+            return relativePath;
+        }
+    }
+
+    private String getRefererForEmbed(String embedUrl) {
+        try {
+            java.net.URL url = new java.net.URL(embedUrl);
+            return url.getProtocol() + "://" + url.getHost() + "/";
+        } catch (Exception e) {
+            return "https://phim.nguonc.com/";
+        }
+    }
+
+
+
+    @Override
+    public void finish() {
+        super.finish();
+        overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
+    }
+}

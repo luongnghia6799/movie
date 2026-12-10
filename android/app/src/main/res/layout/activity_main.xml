@@ -1,0 +1,1389 @@
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootMainLayout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:background="@drawable/app_background_gradient">
+
+    <!-- Dynamic Cinematic Blurred Poster Backdrop -->
+    <ImageView
+        android:id="@+id/appBackgroundImageView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:alpha="0.65"
+        android:visibility="visible" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_cinematic_overlay" />
+
+    <!-- CONTAINER 1: Home Screen Content -->
+    <ScrollView
+        android:id="@+id/homeScrollView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginStart="76dp"
+        android:fillViewport="true"
+        android:clipChildren="true"
+        android:clipToPadding="true"
+        android:scrollbars="none"
+        android:visibility="visible">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingStart="28dp"
+            android:paddingEnd="28dp"
+            android:paddingBottom="32dp"
+            android:paddingTop="12dp">
+
+            <!-- API Source Selector Segment -->
+            <LinearLayout
+                android:id="@+id/sourceContainerLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="16dp"
+                android:visibility="visible">
+                
+                <TextView
+                    android:id="@+id/txtSourceLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Nguồn phim:"
+                    android:textColor="#ffffff"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:layout_marginEnd="16dp" />
+
+                <Button
+                    android:id="@+id/btnNavSourceKKPhim"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:text="KKPhim"
+                    android:textColor="#ffffff"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/btn_tab_background"
+                    android:focusable="true"
+                    android:nextFocusLeft="@id/btnTabHome"
+                    android:layout_marginEnd="12dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp" />
+
+                <Button
+                    android:id="@+id/btnNavSourceOPhim"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:text="OPhim"
+                    android:visibility="gone"
+                    android:textColor="#9ca3af"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/btn_tab_background"
+                    android:focusable="true"
+                    android:nextFocusLeft="@id/btnTabHome"
+                    android:layout_marginEnd="12dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp" />
+
+                <Button
+                    android:id="@+id/btnNavSourceVSMOV"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:text="VSMOV"
+                    android:textColor="#9ca3af"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/btn_tab_background"
+                    android:focusable="true"
+                    android:nextFocusLeft="@id/btnTabHome"
+                    android:layout_marginEnd="12dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp" />
+
+                <Button
+                    android:id="@+id/btnNavSourceNguonC"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:text="Nguồn C"
+                    android:textColor="#9ca3af"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/btn_tab_background"
+                    android:focusable="true"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp" />
+            </LinearLayout>
+
+            <!-- Hero Dashboard Banner (Open Borderless Typography Floating on Full-Screen Blurred Backdrop) -->
+            <LinearLayout
+                android:id="@+id/heroLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:gravity="center_vertical"
+                android:paddingTop="18dp"
+                android:paddingBottom="28dp"
+                android:paddingEnd="180dp"
+                android:layout_marginBottom="12dp"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <!-- Hidden compatibility view (full-screen appBackgroundImageView renders the seamless backdrop) -->
+                <ImageView
+                    android:id="@+id/imgHeroPoster"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:visibility="gone" />
+
+                <!-- Top Status Badge -->
+                <TextView
+                    android:id="@+id/heroBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="ĐANG XEM DỞ"
+                    android:drawableStart="@drawable/ic_history_sm"
+                    android:drawablePadding="5dp"
+                    android:drawableTint="#06110b"
+                    android:gravity="center_vertical"
+                    android:textColor="#06110b"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold"
+                    android:fontFamily="@font/be_vietnam_pro"
+                    android:background="@drawable/bg_quality_badge_gold"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:paddingTop="3dp"
+                    android:paddingBottom="3dp"
+                    android:layout_marginBottom="12dp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/heroTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Chào buổi tối!"
+                    android:textColor="#f8fafc"
+                    android:textSize="34sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="-0.02"
+                    android:fontFamily="@font/be_vietnam_pro"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:layout_marginBottom="6dp" />
+
+                <TextView
+                    android:id="@+id/heroDesc"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Chào mừng bạn trở lại với LyangMovie. Hôm nay bạn muốn xem phim gì nào?"
+                    android:textColor="#cbd5e1"
+                    android:textSize="14sp"
+                    android:fontFamily="@font/be_vietnam_pro"
+                    android:maxLines="2"
+                    android:ellipsize="end"
+                    android:layout_marginBottom="20dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+
+                    <TextView
+                        android:id="@+id/btnHeroPlay"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp"
+                        android:minHeight="0dp"
+                        android:minWidth="0dp"
+                        android:includeFontPadding="false"
+                        android:text="Xem tiếp ngay"
+                        android:drawableStart="@drawable/ic_play_sm"
+                        android:drawablePadding="8dp"
+                        android:drawableTint="#111318"
+                        android:textColor="#111318"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:fontFamily="@font/be_vietnam_pro"
+                        android:gravity="center"
+                        android:clickable="true"
+                        android:background="@drawable/btn_primary_gold"
+                        android:focusable="true"
+                        android:paddingStart="26dp"
+                        android:paddingEnd="26dp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Row 2: Xem Tiếp -->
+            <TextView
+                android:id="@+id/row2Title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Xem Tiếp"
+                android:textColor="#f8fafc"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.02"
+                android:includeFontPadding="false"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:paddingTop="4dp"
+                android:layout_marginBottom="14dp" />
+
+            <HorizontalScrollView
+                android:id="@+id/row2ScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/row2Container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <!-- Row 1: Phim Mới Cập Nhật -->
+            <TextView
+                android:id="@+id/row1Title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Phim Mới Cập Nhật"
+                android:textColor="#f8fafc"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.02"
+                android:includeFontPadding="false"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:paddingTop="4dp"
+                android:layout_marginBottom="14dp" />
+
+            <HorizontalScrollView
+                android:id="@+id/row1ScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/row1Container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <!-- Row 3: Bảng Xếp Hạng Phim Bộ -->
+            <TextView
+                android:id="@+id/row3Title"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Bảng Xếp Hạng Phim Bộ"
+                android:textColor="#f8fafc"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.02"
+                android:includeFontPadding="false"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:paddingTop="4dp"
+                android:layout_marginBottom="14dp" />
+ 
+            <HorizontalScrollView
+                android:id="@+id/row3ScrollView"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:scrollbars="none">
+ 
+                <LinearLayout
+                    android:id="@+id/row3Container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <!-- Row 5: Bảng Xếp Hạng Phim Lẻ -->
+            <TextView
+                android:id="@+id/row5Title"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Bảng Xếp Hạng Phim Lẻ"
+                android:textColor="#f8fafc"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.02"
+                android:includeFontPadding="false"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:paddingTop="4dp"
+                android:layout_marginBottom="14dp" />
+ 
+            <HorizontalScrollView
+                android:id="@+id/row5ScrollView"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:scrollbars="none">
+ 
+                <LinearLayout
+                    android:id="@+id/row5Container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+ 
+            <!-- Row 4: Bảng Xếp Hạng Anime -->
+            <TextView
+                android:id="@+id/row4Title"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Bảng Xếp Hạng Anime"
+                android:textColor="#f8fafc"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.02"
+                android:includeFontPadding="false"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:paddingTop="4dp"
+                android:layout_marginBottom="14dp" />
+ 
+            <HorizontalScrollView
+                android:id="@+id/row4ScrollView"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:scrollbars="none">
+ 
+                <LinearLayout
+                    android:id="@+id/row4Container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- CONTAINER Discover: Discover Screen Content -->
+    <ScrollView
+        android:id="@+id/discoverLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginStart="76dp"
+        android:fillViewport="true"
+        android:clipChildren="true"
+        android:clipToPadding="true"
+        android:scrollbars="none"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="24dp"
+        android:paddingTop="12dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
+            <!-- Editorial Large Header for Discover Tab -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingTop="8dp"
+                android:layout_marginBottom="22dp"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+
+                    <LinearLayout
+                        android:id="@+id/discoverCategoryTabsContainer"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:clipChildren="false"
+                        android:clipToPadding="false" />
+                </HorizontalScrollView>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Khám phá danh sách phim cập nhật liên tục"
+                    android:textColor="#94a3b8"
+                    android:textSize="14sp"
+                    android:fontFamily="@font/be_vietnam_pro"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="16dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="#18ffffff" />
+            </LinearLayout>
+
+            <!-- Discover Row 1: Phim Bộ -->
+            <TextView
+                android:id="@+id/discoverRow1Title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Phim Bộ Mới Nhất"
+                android:drawableStart="@drawable/ic_tv_series"
+                android:drawablePadding="10dp"
+                android:drawableTint="#00f076"
+                android:gravity="center_vertical"
+                android:textColor="#f8fafc"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.02"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:paddingTop="4dp"
+                android:layout_marginBottom="14dp" />
+
+            <HorizontalScrollView
+                android:id="@+id/discoverRow1ScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/discoverRow1Container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <!-- Discover Row 2: Phim Lẻ -->
+            <TextView
+                android:id="@+id/discoverRow2Title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Phim Lẻ Mới Nhất"
+                android:drawableStart="@drawable/ic_movie_sm"
+                android:drawablePadding="10dp"
+                android:drawableTint="#00f076"
+                android:gravity="center_vertical"
+                android:textColor="#f8fafc"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.02"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:paddingTop="4dp"
+                android:layout_marginBottom="14dp" />
+
+            <HorizontalScrollView
+                android:id="@+id/discoverRow2ScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/discoverRow2Container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <!-- Discover Row 3: Hoạt Hình -->
+            <TextView
+                android:id="@+id/discoverRow3Title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Anime &amp; Hoạt Hình"
+                android:drawableStart="@drawable/ic_anime"
+                android:drawablePadding="10dp"
+                android:drawableTint="#00f076"
+                android:gravity="center_vertical"
+                android:textColor="#f8fafc"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.02"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:paddingTop="4dp"
+                android:layout_marginBottom="14dp" />
+
+            <HorizontalScrollView
+                android:id="@+id/discoverRow3ScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/discoverRow3Container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <!-- Discover Row 4: TV Shows -->
+            <TextView
+                android:id="@+id/discoverRow4Title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="TV Shows &amp; Truyền Hình"
+                android:drawableStart="@drawable/ic_tv_shows"
+                android:drawablePadding="10dp"
+                android:drawableTint="#00f076"
+                android:gravity="center_vertical"
+                android:textColor="#f8fafc"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.02"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:paddingTop="4dp"
+                android:layout_marginBottom="14dp" />
+
+            <HorizontalScrollView
+                android:id="@+id/discoverRow4ScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/discoverRow4Container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- CONTAINER 2: Favorites Screen Content -->
+    <ScrollView
+        android:id="@+id/favoritesLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginStart="76dp"
+        android:fillViewport="true"
+        android:clipChildren="true"
+        android:clipToPadding="true"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="24dp"
+            android:paddingTop="16dp">
+
+            <!-- Editorial Large Header for Favorites -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginBottom="20dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Yêu Thích"
+                    android:textColor="#f8fafc"
+                    android:textSize="32sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="-0.02"
+                    android:includeFontPadding="false"
+                    android:fontFamily="@font/be_vietnam_pro" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Danh sách những bộ phim bạn đã lưu để xem lại bất cứ lúc nào"
+                    android:textColor="#94a3b8"
+                    android:textSize="14sp"
+                    android:fontFamily="@font/be_vietnam_pro"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="16dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="#18ffffff" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/favoritesListContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false" />
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- CONTAINER 3: History Screen Content -->
+    <ScrollView
+        android:id="@+id/historyLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginStart="76dp"
+        android:fillViewport="true"
+        android:clipChildren="true"
+        android:clipToPadding="true"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="24dp"
+            android:paddingTop="16dp">
+
+            <!-- Editorial Large Header for History -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:layout_marginBottom="20dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Lịch Sử Xem"
+                        android:textColor="#f8fafc"
+                        android:textSize="32sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="-0.02"
+                        android:includeFontPadding="false"
+                        android:fontFamily="@font/be_vietnam_pro" />
+
+                    <Button
+                        android:id="@+id/btnClearHistory"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:minHeight="0dp"
+                        android:minWidth="0dp"
+                        android:includeFontPadding="false"
+                        android:layout_marginStart="20dp"
+                        android:text="Xóa tất cả"
+                        android:textColor="#f87171"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:fontFamily="@font/be_vietnam_pro"
+                        android:textAllCaps="false"
+                        android:background="@drawable/btn_secondary_dark"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:focusable="true"
+                        android:nextFocusLeft="@id/btnTabHistory" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Tiếp tục theo dõi các bộ phim và tập bạn đã xem gần đây"
+                    android:textColor="#94a3b8"
+                    android:textSize="14sp"
+                    android:fontFamily="@font/be_vietnam_pro"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="16dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="#18ffffff" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/historyListContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false" />
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- CONTAINER 4: Search Screen Content -->
+    <ScrollView
+        android:id="@+id/searchLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginStart="76dp"
+        android:fillViewport="true"
+        android:clipChildren="true"
+        android:clipToPadding="true"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="24dp"
+            android:paddingTop="16dp">
+
+            <!-- Editorial Large Header for Search -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginBottom="20dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Tìm Kiếm"
+                    android:textColor="#f8fafc"
+                    android:textSize="32sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="-0.02"
+                    android:includeFontPadding="false"
+                    android:fontFamily="@font/be_vietnam_pro" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Tìm nhanh phim bộ, phim lẻ, anime theo tên phim hoặc diễn viên"
+                    android:textColor="#94a3b8"
+                    android:textSize="14sp"
+                    android:fontFamily="@font/be_vietnam_pro"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="16dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="#18ffffff" />
+            </LinearLayout>
+
+            <!-- Search Input Bar inside Search Layout -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="start|center_vertical"
+                android:layout_marginBottom="22dp"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <AutoCompleteTextView
+                    android:id="@+id/searchEditText"
+                    android:layout_width="480dp"
+                    android:layout_height="46dp"
+                    android:background="@drawable/bg_search_bar"
+                    android:hint="Tìm tên phim, diễn viên, đạo diễn..."
+                    android:textColorHint="#94a3b8"
+                    android:textColor="#ffffff"
+                    android:textSize="13sp"
+                    android:fontFamily="@font/be_vietnam_pro"
+                    android:drawableStart="@drawable/ic_search"
+                    android:drawablePadding="12dp"
+                    android:drawableTint="#00f076"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp"
+                    android:imeOptions="actionSearch"
+                    android:inputType="text"
+                    android:singleLine="true"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:clickable="true"
+                    android:completionThreshold="1"
+                    android:nextFocusDown="@id/searchResultRowsContainer" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/searchResultTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Kết Quả Tìm Kiếm"
+                android:textColor="#f8fafc"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.02"
+                android:includeFontPadding="false"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:paddingTop="4dp"
+                android:layout_marginBottom="16dp" />
+
+            <LinearLayout
+                android:id="@+id/searchResultRowsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false" />
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- CONTAINER 5: See All / Category Content -->
+    <ScrollView
+        android:id="@+id/seeAllLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginStart="76dp"
+        android:fillViewport="true"
+        android:clipChildren="true"
+        android:clipToPadding="true"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="24dp"
+            android:paddingTop="16dp">
+
+            <!-- Editorial Large Category Switcher Header -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:layout_marginBottom="20dp">
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+
+                    <LinearLayout
+                        android:id="@+id/seeAllCategoryTabsContainer"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:clipChildren="false"
+                        android:clipToPadding="false" />
+                </HorizontalScrollView>
+
+                <TextView
+                    android:id="@+id/seeAllTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Khám phá danh sách phim cập nhật liên tục"
+                    android:textColor="#94a3b8"
+                    android:textSize="14sp"
+                    android:fontFamily="@font/be_vietnam_pro"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="16dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="#18ffffff" />
+            </LinearLayout>
+
+            <!-- Filters Section -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginBottom="12dp"
+                android:gravity="center_vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <TextView
+                    android:layout_width="70dp"
+                    android:layout_height="wrap_content"
+                    android:text="Năm:"
+                    android:textColor="#9ca3af"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <!-- Year horizontal scroll tags -->
+                <HorizontalScrollView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:scrollbars="none"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+                    
+                    <LinearLayout
+                        android:id="@+id/filterYearContainer"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:clipChildren="false"
+                        android:clipToPadding="false" />
+                </HorizontalScrollView>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginBottom="24dp"
+                android:gravity="center_vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <TextView
+                    android:layout_width="70dp"
+                    android:layout_height="wrap_content"
+                    android:text="Thể loại:"
+                    android:textColor="#9ca3af"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <!-- Genre horizontal scroll tags -->
+                <HorizontalScrollView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:scrollbars="none"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+                    
+                    <LinearLayout
+                        android:id="@+id/filterGenreContainer"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:clipChildren="false"
+                        android:clipToPadding="false" />
+                </HorizontalScrollView>
+            </LinearLayout>
+
+            <!-- Results Grid Container -->
+            <LinearLayout
+                android:id="@+id/seeAllResultContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:layout_marginBottom="24dp" />
+
+            <!-- Pagination Panel -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="24dp">
+
+                <Button
+                    android:id="@+id/btnPrevPage"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:minHeight="0dp"
+                    android:includeFontPadding="false"
+                    android:text="Trang trước"
+                    android:textAllCaps="false"
+                    android:textColor="@color/selector_google_tv_text"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:fontFamily="@font/be_vietnam_pro"
+                    android:background="@drawable/btn_tab_background"
+                    android:focusable="true"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp"
+                    android:layout_marginEnd="20dp" />
+
+                <TextView
+                    android:id="@+id/txtPageIndicator"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Trang 1 / 1"
+                    android:textColor="#f8fafc"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:fontFamily="@font/be_vietnam_pro" />
+
+                <Button
+                    android:id="@+id/btnNextPage"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:minHeight="0dp"
+                    android:includeFontPadding="false"
+                    android:text="Trang sau"
+                    android:textAllCaps="false"
+                    android:textColor="@color/selector_google_tv_text"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:fontFamily="@font/be_vietnam_pro"
+                    android:background="@drawable/btn_tab_background"
+                    android:focusable="true"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp"
+                    android:layout_marginStart="20dp" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Loading Indicator -->
+    <ProgressBar
+        android:id="@+id/progressBar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_centerInParent="true"
+        android:visibility="gone"
+        android:indeterminateTint="#00f076" />
+
+    <!-- Error / Retry Overlay when network fails or TMDb cannot load -->
+    <LinearLayout
+        android:id="@+id/homeErrorLayout"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_centerInParent="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="32dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:src="@drawable/ic_movie_film"
+            android:tint="#00f076"
+            android:layout_marginBottom="16dp" />
+
+        <TextView
+            android:id="@+id/txtHomeErrorTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Không thể tải danh sách phim"
+            android:textColor="#ffffff"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="8dp" />
+
+        <TextView
+            android:id="@+id/txtHomeErrorSub"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Vui lòng kiểm tra lại kết nối mạng hoặc đổi DNS trên TV (8.8.8.8)"
+            android:textColor="#9ca3af"
+            android:textSize="13sp"
+            android:layout_marginBottom="20dp" />
+
+        <Button
+            android:id="@+id/btnRetryHome"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:text="TẢI LẠI TRANG"
+            android:drawableStart="@drawable/ic_refresh"
+            android:drawablePadding="8dp"
+            android:drawableTint="#0a0b10"
+            android:gravity="center"
+            android:textColor="#000000"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:background="@drawable/btn_primary_gold"
+            android:focusable="true"
+            android:clickable="true"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp" />
+    </LinearLayout>
+
+    <!-- Left Frosted Glass Sidebar Navigation -->
+    <RelativeLayout
+        android:id="@+id/headerLayout"
+        android:layout_width="76dp"
+        android:layout_height="match_parent"
+        android:layout_alignParentStart="true"
+        android:layout_alignParentTop="true"
+        android:paddingTop="20dp"
+        android:paddingBottom="18dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:background="@drawable/bg_sidebar_glass">
+
+        <!-- Top Logo Removed (Mascot now displays as logged-in Account Avatar at bottom) -->
+        <LinearLayout
+            android:id="@+id/logoContainer"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+
+        <!-- Vertical Navigation Tabs Centered in Sidebar -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center_horizontal"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:layout_centerInParent="true">
+
+            <ImageView
+                android:id="@+id/btnTabHome"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:src="@drawable/ic_nav_home"
+                android:tint="#ffffff"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:clickable="true"
+                android:background="@drawable/bg_nav_tab"
+                android:focusable="true"
+                android:nextFocusLeft="@id/btnTabHome"
+                android:nextFocusUp="@id/btnTabHome"
+                android:nextFocusDown="@id/btnTabDiscover"
+                android:nextFocusRight="@id/btnHeroPlay"
+                android:layout_marginBottom="10dp"
+                android:contentDescription="Trang Chủ" />
+
+            <ImageView
+                android:id="@+id/btnTabDiscover"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:src="@drawable/ic_nav_discover"
+                android:tint="#9ca3af"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:clickable="true"
+                android:background="@drawable/bg_nav_tab"
+                android:focusable="true"
+                android:nextFocusLeft="@id/btnTabDiscover"
+                android:nextFocusUp="@id/btnTabHome"
+                android:nextFocusDown="@id/btnTabVietnam"
+                android:nextFocusRight="@id/seeAllCategoryTabsContainer"
+                android:layout_marginBottom="10dp"
+                android:contentDescription="Khám Phá" />
+
+            <ImageView
+                android:id="@+id/btnTabVietnam"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:src="@drawable/ic_nav_vietnam"
+                android:tint="#9ca3af"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:clickable="true"
+                android:background="@drawable/bg_nav_tab"
+                android:focusable="true"
+                android:nextFocusLeft="@id/btnTabVietnam"
+                android:nextFocusUp="@id/btnTabDiscover"
+                android:nextFocusDown="@id/btnTabFavorites"
+                android:nextFocusRight="@id/seeAllCategoryTabsContainer"
+                android:layout_marginBottom="10dp"
+                android:contentDescription="Phim Việt" />
+
+            <ImageView
+                android:id="@+id/btnTabFavorites"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:src="@drawable/ic_nav_favorites"
+                android:tint="#9ca3af"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:clickable="true"
+                android:background="@drawable/bg_nav_tab"
+                android:focusable="true"
+                android:nextFocusLeft="@id/btnTabFavorites"
+                android:nextFocusUp="@id/btnTabVietnam"
+                android:nextFocusDown="@id/btnTabHistory"
+                android:nextFocusRight="@id/favoritesListContainer"
+                android:layout_marginBottom="10dp"
+                android:contentDescription="Yêu Thích" />
+
+            <ImageView
+                android:id="@+id/btnTabHistory"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:src="@drawable/ic_nav_history"
+                android:tint="#9ca3af"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:clickable="true"
+                android:background="@drawable/bg_nav_tab"
+                android:focusable="true"
+                android:nextFocusLeft="@id/btnTabHistory"
+                android:nextFocusUp="@id/btnTabFavorites"
+                android:nextFocusDown="@id/btnTabSearch"
+                android:nextFocusRight="@id/historyListContainer"
+                android:layout_marginBottom="10dp"
+                android:contentDescription="Lịch Sử" />
+
+            <ImageView
+                android:id="@+id/btnTabSearch"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:src="@drawable/ic_search"
+                android:tint="#9ca3af"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:background="@drawable/bg_nav_tab"
+                android:focusable="true"
+                android:clickable="true"
+                android:nextFocusLeft="@id/btnTabSearch"
+                android:nextFocusUp="@id/btnTabHistory"
+                android:nextFocusDown="@id/btnTabAccount"
+                android:nextFocusRight="@id/searchEditText"
+                android:contentDescription="Tìm Kiếm" />
+
+            <!-- Mode Switch Button (Temporarily hidden - Vietsub default) -->
+            <ImageView
+                android:id="@+id/btnSwitchAppMode"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:src="@drawable/ic_movie_film"
+                android:tint="#00f076"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:background="@drawable/bg_nav_tab"
+                android:focusable="false"
+                android:clickable="false"
+                android:visibility="gone"
+                android:contentDescription="Chế Độ Xem" />
+        </LinearLayout>
+
+        <!-- Account Avatar Button Pinned at Bottom of Sidebar -->
+        <ImageView
+            android:id="@+id/btnTabAccount"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_alignParentBottom="true"
+            android:layout_centerHorizontal="true"
+            android:src="@drawable/ic_nav_account"
+            android:padding="2dp"
+            android:scaleType="centerCrop"
+            android:clickable="true"
+            android:background="@drawable/bg_nav_tab"
+            android:clipToOutline="true"
+            android:focusable="true"
+            android:nextFocusLeft="@id/btnTabAccount"
+            android:nextFocusUp="@id/btnTabSearch"
+            android:nextFocusDown="@id/btnTabAccount"
+            android:nextFocusRight="@id/btnHeroPlay"
+            android:contentDescription="Tài Khoản" />
+
+    </RelativeLayout>
+
+    <!-- Floating Frosted Glass Clock Pill at Top-Right Corner -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_alignParentTop="true"
+        android:layout_alignParentEnd="true"
+        android:layout_marginTop="16dp"
+        android:layout_marginEnd="28dp"
+        android:background="@drawable/bg_header_clock"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp"
+        android:elevation="14dp">
+
+        <TextView
+            android:id="@+id/headerClock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="12:00"
+            android:textColor="#f8fafc"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:includeFontPadding="false"
+            android:fontFamily="@font/be_vietnam_pro" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="  •  "
+            android:textColor="#00f076"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/headerDate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="19/07"
+            android:textColor="#94a3b8"
+            android:textSize="11.5sp"
+            android:includeFontPadding="false"
+            android:fontFamily="@font/be_vietnam_pro" />
+    </LinearLayout>
+
+</RelativeLayout>

@@ -1,0 +1,443 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#090b10">
+
+    <!-- 1. Full-screen Continuous Backdrop Wallpaper -->
+    <ImageView
+        android:id="@+id/detailBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:background="#090b10" />
+
+    <!-- 2. Seamless Obsidian Gradient Overlay -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_fullscreen_backdrop_overlay" />
+
+    <!-- Top-Right Real-Debrid API Config Icon-only Button (Hidden in Vietsub mode) -->
+    <ImageButton
+        android:id="@+id/btnConfigRd"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="28dp"
+        android:layout_marginEnd="36dp"
+        android:src="@drawable/ic_bolt_sm"
+        android:tint="#00f076"
+        android:scaleType="centerInside"
+        android:background="@drawable/bg_nav_tab"
+        android:contentDescription="Cấu hình Real-Debrid"
+        android:focusable="true"
+        android:clickable="true"
+        android:elevation="12dp"
+        android:visibility="gone" />
+
+    <!-- 3. Scrollable Content Layer -->
+    <ScrollView
+        android:id="@+id/detailScrollView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="40dp"
+            android:paddingEnd="40dp"
+            android:paddingTop="40dp"
+            android:paddingBottom="88dp"
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
+            <!-- Minimalist Cinema Hero: Left Info + Right Framed Poster -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:layout_marginBottom="28dp">
+
+                <!-- Left Info Column -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginEnd="32dp"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+
+                    <!-- Metadata Row (Quality Pill + Info) -->
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginBottom="10dp">
+
+                        <TextView
+                            android:id="@+id/badgeQuality"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="FHD"
+                            android:textColor="#06110b"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:fontFamily="@font/be_vietnam_pro"
+                            android:background="@drawable/bg_quality_badge_gold"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp"
+                            android:paddingTop="2dp"
+                            android:paddingBottom="2dp"
+                            android:layout_marginEnd="10dp" />
+
+                        <TextView
+                            android:id="@+id/detailMeta"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Vietsub • 2025 • 45 phút"
+                            android:textColor="#94a3b8"
+                            android:textSize="13sp"
+                            android:fontFamily="@font/be_vietnam_pro" />
+                    </LinearLayout>
+
+                    <!-- Main Title -->
+                    <TextView
+                        android:id="@+id/detailTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Tên Phim"
+                        android:textColor="#f8fafc"
+                        android:textSize="32sp"
+                        android:textStyle="bold"
+                        android:fontFamily="@font/be_vietnam_pro"
+                        android:maxLines="2"
+                        android:ellipsize="end"
+                        android:lineSpacingMultiplier="1.12"
+                        android:layout_marginBottom="4dp" />
+
+                    <!-- Original Title -->
+                    <TextView
+                        android:id="@+id/detailOriginalTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:textColor="#94a3b8"
+                        android:textSize="13.5sp"
+                        android:fontFamily="@font/be_vietnam_pro"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:layout_marginBottom="12dp"
+                        android:visibility="gone" />
+
+                    <!-- Synopsis / Overview -->
+                    <TextView
+                        android:id="@+id/detailDescription"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:maxWidth="680dp"
+                        android:text=""
+                        android:textColor="#cbd5e1"
+                        android:textSize="13.5sp"
+                        android:fontFamily="@font/be_vietnam_pro"
+                        android:lineSpacingMultiplier="1.4"
+                        android:maxLines="3"
+                        android:ellipsize="end"
+                        android:layout_marginBottom="22dp" />
+
+                    <!-- Action Buttons: Primary CTA first, Secondary beside -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
+
+                        <Button
+                            android:id="@+id/btnResume"
+                            android:layout_width="wrap_content"
+                            android:layout_height="44dp"
+                            android:minHeight="0dp"
+                            android:minWidth="0dp"
+                            android:includeFontPadding="false"
+                            android:gravity="center"
+                            android:text="Xem ngay"
+                            android:drawableStart="@drawable/ic_play_sm"
+                            android:drawablePadding="8dp"
+                            android:drawableTint="#06110b"
+                            android:textColor="#06110b"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:fontFamily="@font/be_vietnam_pro"
+                            android:textAllCaps="false"
+                            android:background="@drawable/btn_primary_gold"
+                            android:focusable="true"
+                            android:paddingStart="24dp"
+                            android:paddingEnd="24dp"
+                            android:layout_marginEnd="14dp" />
+
+                        <Button
+                            android:id="@+id/btnFavorite"
+                            android:layout_width="wrap_content"
+                            android:layout_height="44dp"
+                            android:minHeight="0dp"
+                            android:minWidth="0dp"
+                            android:includeFontPadding="false"
+                            android:gravity="center"
+                            android:text="Thêm Yêu thích"
+                            android:drawableStart="@drawable/ic_favorites_sm"
+                            android:drawablePadding="8dp"
+                            android:drawableTint="#ffffff"
+                            android:textColor="#ffffff"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:fontFamily="@font/be_vietnam_pro"
+                            android:textAllCaps="false"
+                            android:background="@drawable/btn_secondary_dark"
+                            android:focusable="true"
+                            android:paddingStart="22dp"
+                            android:paddingEnd="22dp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Right Framed Poster -->
+                <FrameLayout
+                    android:layout_width="148dp"
+                    android:layout_height="218dp"
+                    android:background="@drawable/bg_hero_poster_frame"
+                    android:clipToOutline="true"
+                    android:padding="2dp">
+
+                    <ImageView
+                        android:id="@+id/detailPoster"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="centerCrop"
+                        android:background="#141923" />
+                </FrameLayout>
+            </LinearLayout>
+
+            <!-- Subtle Divider -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#18ffffff"
+                android:layout_marginBottom="24dp" />
+
+            <!-- API Source Selector Section -->
+            <TextView
+                android:id="@+id/sourceSectionTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Chọn Nguồn Phim"
+                android:textColor="#f8fafc"
+                android:textSize="21sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.02"
+                android:includeFontPadding="false"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:layout_marginBottom="12dp"
+                android:visibility="gone" />
+
+            <HorizontalScrollView
+                android:id="@+id/sourceScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none"
+                android:layout_marginBottom="22dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:visibility="gone">
+                <LinearLayout
+                    android:id="@+id/sourceTabsContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+
+                    <Button
+                        android:id="@+id/btnSourceKKPhim"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:minHeight="0dp"
+                        android:minWidth="0dp"
+                        android:includeFontPadding="false"
+                        android:gravity="center"
+                        android:text="KKPhim"
+                        android:textColor="#f8fafc"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:fontFamily="@font/be_vietnam_pro"
+                        android:textAllCaps="false"
+                        android:background="@drawable/btn_tab_background"
+                        android:focusable="true"
+                        android:paddingStart="18dp"
+                        android:paddingEnd="18dp"
+                        android:layout_marginEnd="10dp" />
+
+                    <Button
+                        android:id="@+id/btnSourceOPhim"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:visibility="gone"
+                        android:minHeight="0dp"
+                        android:minWidth="0dp"
+                        android:includeFontPadding="false"
+                        android:gravity="center"
+                        android:text="OPhim"
+                        android:textColor="#f8fafc"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:fontFamily="@font/be_vietnam_pro"
+                        android:textAllCaps="false"
+                        android:background="@drawable/btn_tab_background"
+                        android:focusable="true"
+                        android:paddingStart="18dp"
+                        android:paddingEnd="18dp"
+                        android:layout_marginEnd="10dp" />
+
+                    <Button
+                        android:id="@+id/btnSourceVSMOV"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:minHeight="0dp"
+                        android:minWidth="0dp"
+                        android:includeFontPadding="false"
+                        android:gravity="center"
+                        android:text="VSMOV"
+                        android:textColor="#f8fafc"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:fontFamily="@font/be_vietnam_pro"
+                        android:textAllCaps="false"
+                        android:background="@drawable/btn_tab_background"
+                        android:focusable="true"
+                        android:paddingStart="18dp"
+                        android:paddingEnd="18dp"
+                        android:layout_marginEnd="10dp" />
+
+                    <Button
+                        android:id="@+id/btnSourceNguonC"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:minHeight="0dp"
+                        android:minWidth="0dp"
+                        android:includeFontPadding="false"
+                        android:gravity="center"
+                        android:text="NguonC"
+                        android:textColor="#f8fafc"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:fontFamily="@font/be_vietnam_pro"
+                        android:textAllCaps="false"
+                        android:background="@drawable/btn_tab_background"
+                        android:focusable="true"
+                        android:paddingStart="18dp"
+                        android:paddingEnd="18dp" />
+                </LinearLayout>
+            </HorizontalScrollView>
+
+            <!-- Server Selector Section -->
+            <TextView
+                android:id="@+id/serverSectionTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Chọn Nguồn Phát"
+                android:textColor="#f8fafc"
+                android:textSize="21sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.02"
+                android:includeFontPadding="false"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:layout_marginBottom="12dp"
+                android:visibility="gone" />
+
+            <HorizontalScrollView
+                android:id="@+id/serverScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none"
+                android:layout_marginBottom="22dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:visibility="gone">
+                <LinearLayout
+                    android:id="@+id/serverTabsContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:clipChildren="false"
+                    android:clipToPadding="false" />
+            </HorizontalScrollView>
+
+            <!-- Episodes Section -->
+            <TextView
+                android:id="@+id/episodesSectionHeader"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Danh Sách Tập Phim"
+                android:textColor="#f8fafc"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.02"
+                android:includeFontPadding="false"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:layout_marginBottom="14dp" />
+
+            <LinearLayout
+                android:id="@+id/episodesLayoutContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false" />
+
+            <!-- Related Movies Section -->
+            <TextView
+                android:id="@+id/relatedSectionTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Phim Liên Quan"
+                android:textColor="#f8fafc"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.02"
+                android:includeFontPadding="false"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:layout_marginTop="32dp"
+                android:layout_marginBottom="14dp"
+                android:visibility="gone" />
+
+            <HorizontalScrollView
+                android:id="@+id/relatedScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:visibility="gone">
+                <LinearLayout
+                    android:id="@+id/relatedMoviesContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:clipChildren="false"
+                    android:clipToPadding="false" />
+            </HorizontalScrollView>
+
+        </LinearLayout>
+    </ScrollView>
+
+</FrameLayout>

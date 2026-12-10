@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AnimeNeko - Ứng dụng xem Anime Vietsub Premium</title>
+  <meta name="description" content="Xem anime trực tuyến chất lượng cao với phụ đề tiếng Việt. Cập nhật liên tục các bộ anime mới nhất từ NguonC.">
+  
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- Custom Stylesheet -->
+  <link rel="stylesheet" href="style.css">
+  
+  <!-- HLS.js for direct m3u8 streaming -->
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+</head>
+<body>
+  <!-- Top Navigation Bar -->
+  <nav class="top-navbar">
+    <div class="nav-left">
+      <div class="logo-badge">ANIME</div>
+      <div class="logo-text">NEKO</div>
+    </div>
+    <ul class="nav-links">
+      <li class="nav-link-item active" id="nav-home" onclick="switchView('home')">Home</li>
+      <li class="nav-link-item" id="nav-watchlist" onclick="switchView('watchlist')">Yêu Thích</li>
+      <li class="nav-link-item" id="nav-history" onclick="switchView('history')">Lịch Sử</li>
+    </ul>
+    <div class="nav-right">
+      <div class="search-container">
+        <i class="fa-solid fa-magnifying-glass search-trigger"></i>
+        <input type="text" id="search-input" placeholder="Tìm kiếm anime..." onkeypress="handleSearchKeyPress(event)">
+      </div>
+      <button class="theme-toggle-btn" id="theme-toggle-btn" onclick="toggleTheme()">
+        <i class="fa-solid fa-moon"></i>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Main View Area -->
+  <main class="main-layout">
+    
+    <!-- View: Home -->
+    <section id="view-home" class="app-view">
+      <!-- Continue Watching (Xem Tiếp) Section -->
+      <div class="content-section" id="continue-watching-section" style="padding-top: 100px; padding-bottom: 0; display: none;">
+        <div class="section-title">
+          <span><i class="fa-solid fa-clock-rotate-left accent"></i> Xem Tiếp</span>
+        </div>
+        <div class="anime-grid" id="continue-watching-container"></div>
+      </div>
+
+      <!-- Newly Updated Movies (Phim Mới Cập Nhật) Section -->
+      <div class="content-section" id="new-movies-section" style="padding-top: 100px;">
+        <div class="section-title">
+          <span><i class="fa-solid fa-fire accent"></i> Phim Mới Cập Nhật</span>
+        </div>
+        <!-- Anime Grid -->
+        <div class="anime-grid" id="new-movies-container"></div>
+        <!-- Pagination -->
+        <div class="pagination" id="pagination-container"></div>
+      </div>
+    </section>
+
+    <!-- View: Search Results -->
+    <section id="view-search" class="app-view" style="display: none;">
+      <div class="content-section">
+        <div class="section-title">
+          <span><i class="fa-solid fa-magnifying-glass accent"></i> Tìm kiếm cho: <span id="search-query-title" style="color: var(--accent-pink);"></span></span>
+          <button class="btn-secondary" onclick="switchView('home')" style="padding: 0.5rem 1rem; font-size: 0.85rem;">
+            <i class="fa-solid fa-arrow-left"></i> Quay lại
+          </button>
+        </div>
+        <div class="anime-grid" id="search-list-container"></div>
+        <div class="pagination" id="search-pagination-container"></div>
+      </div>
+    </section>
+
+    <!-- View: Watchlist -->
+    <section id="view-watchlist" class="app-view" style="display: none;">
+      <div class="content-section">
+        <div class="section-title">
+          <span><i class="fa-solid fa-bookmark accent"></i> Danh sách Yêu thích</span>
+        </div>
+        <div class="anime-grid" id="watchlist-list-container"></div>
+      </div>
+    </section>
+
+    <!-- View: History -->
+    <section id="view-history" class="app-view" style="display: none;">
+      <div class="content-section">
+        <div class="section-title">
+          <span><i class="fa-solid fa-clock-rotate-left accent"></i> Lịch sử xem Anime</span>
+          <button class="btn-secondary" onclick="clearAllHistory()" style="padding: 0.5rem 1rem; font-size: 0.85rem; border-color: rgba(239, 68, 68, 0.4); color: #ef4444;">
+            <i class="fa-solid fa-trash"></i> Xóa tất cả
+          </button>
+        </div>
+        <div class="anime-grid" id="history-list-container"></div>
+      </div>
+    </section>
+
+    <!-- View: Details -->
+    <section id="view-detail" class="app-view" style="display: none;">
+      <div class="content-section" style="padding-top: 100px;">
+        <div class="movie-detail-container" id="detail-container"></div>
+      </div>
+    </section>
+
+    <!-- View: Watch / Player -->
+    <section id="view-watch" class="app-view" style="display: none;">
+      <div class="content-section" style="padding-top: 100px;">
+        <div class="watch-container">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 1rem;">
+            <div style="display: flex; gap: 1rem; align-items: center;">
+              <button class="btn-secondary" id="watch-back-btn" onclick="backToDetail()" style="padding: 0.5rem 1rem; font-size: 0.9rem;">
+                <i class="fa-solid fa-arrow-left"></i> Chi tiết phim
+              </button>
+              <button class="btn-primary" id="open-internal-btn" onclick="playInInternalPlayer()" style="display: none; padding: 0.5rem 1.25rem; font-size: 0.9rem; background: var(--accent-purple); box-shadow: var(--glow-purple); border: none;">
+                <i class="fa-solid fa-play"></i> Trình phát TV
+              </button>
+              <button class="btn-primary" id="open-external-btn" onclick="playInExternalPlayer()" style="display: none; padding: 0.5rem 1.25rem; font-size: 0.9rem; background: var(--accent-pink); box-shadow: var(--glow-pink); border: none;">
+                <i class="fa-solid fa-tv"></i> Trình phát ngoài
+              </button>
+            </div>
+            <h3 id="watch-anime-title" style="font-family: var(--font-title); font-weight: 700; color: var(--text-primary);">Tên Anime</h3>
+          </div>
+
+          <div class="player-wrapper" tabindex="0" style="position: relative; width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+            <iframe id="video-player-iframe" style="width: 100%; height: 100%; border: none;" allowfullscreen allow="autoplay; encrypted-media"></iframe>
+            <video id="native-video-player" style="display: none; width: 100%; height: 100%;" controls autoplay></video>
+          </div>
+
+          <div class="episodes-section">
+            <div class="detail-section-title" style="display: flex; align-items: center; gap: 0.5rem;">
+              <i class="fa-solid fa-circle-play" style="color: var(--accent-purple);"></i>
+              <span>Chọn Tập Phim</span>
+            </div>
+            <div class="server-tabs" id="server-tabs-container"></div>
+            <div class="episode-grid" id="episodes-container"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Import Firebase App, Firestore và Auth từ CDN -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getAuth } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+
+    // Cấu hình Firebase (Thay thế bằng thông số của anh)
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_AUTH_DOMAIN",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_STORAGE_BUCKET",
+      messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    // Khởi tạo
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+
+    // Xuất ra toàn cục để app.js sử dụng
+    window.db = db;
+    window.auth = auth;
+    window.fbDoc = doc;
+    window.fbSetDoc = setDoc;
+    window.fbGetDoc = getDoc;
+  </script>
+
+  <script src="app.js"></script>
+</body>
+</html>

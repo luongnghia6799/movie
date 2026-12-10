@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MovieTVApp" parent="android:Theme.Material.NoActionBar">
+        <item name="android:fontFamily">@font/be_vietnam_pro</item>
+        <item name="fontFamily">@font/be_vietnam_pro</item>
+        <item name="android:windowBackground">@drawable/app_background_gradient</item>
+    </style>
+</resources>

@@ -1,0 +1,10 @@
+.git
+.github
+android
+node_modules
+dist
+.gradle
+.idea
+*.apk
+*.aab
+*.log

@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="400dp"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="24dp"
+    android:background="@drawable/dialog_login_background"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:gravity="center_horizontal">
+
+    <TextView
+        android:id="@+id/dialogTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="ĐĂNG NHẬP"
+        android:textColor="#ffffff"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="20dp"/>
+
+    <EditText
+        android:id="@+id/edtEmail"
+        android:layout_width="match_parent"
+        android:layout_height="45dp"
+        android:background="@drawable/bg_episode_normal"
+        android:hint="Địa chỉ Email"
+        android:textColorHint="#6b7280"
+        android:textColor="#ffffff"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:inputType="textEmailAddress"
+        android:textSize="14sp"
+        android:focusable="true"
+        android:layout_marginBottom="12dp"
+        android:nextFocusDown="@id/edtPassword" />
+
+    <EditText
+        android:id="@+id/edtPassword"
+        android:layout_width="match_parent"
+        android:layout_height="45dp"
+        android:background="@drawable/bg_episode_normal"
+        android:hint="Mật khẩu"
+        android:textColorHint="#6b7280"
+        android:textColor="#ffffff"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:inputType="textPassword"
+        android:textSize="14sp"
+        android:focusable="true"
+        android:layout_marginBottom="24dp"
+        android:nextFocusUp="@id/edtEmail"
+        android:nextFocusDown="@id/btnLogin" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:layout_marginBottom="16dp"
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
+        <Button
+            android:id="@+id/btnLogin"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_weight="1"
+            android:text="Đăng Nhập"
+            android:textColor="#ffffff"
+            android:background="@drawable/btn_login_green"
+            android:backgroundTint="@null"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:focusable="true"
+            android:layout_marginEnd="8dp"
+            android:nextFocusUp="@id/edtPassword"
+            android:nextFocusRight="@id/btnRegister"
+            android:nextFocusDown="@id/btnCancel" />
+
+        <Button
+            android:id="@+id/btnRegister"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_weight="1"
+            android:text="Đăng Ký"
+            android:textColor="#ffffff"
+            android:background="@drawable/btn_register_green"
+            android:backgroundTint="@null"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:focusable="true"
+            android:layout_marginStart="8dp"
+            android:nextFocusUp="@id/edtPassword"
+            android:nextFocusLeft="@id/btnLogin"
+            android:nextFocusDown="@id/btnCancel" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/btnCancel"
+        android:layout_width="match_parent"
+        android:layout_height="42dp"
+        android:text="Bỏ qua"
+        android:textColor="#9ca3af"
+        android:background="@drawable/btn_cancel_dark"
+        android:backgroundTint="@null"
+        android:textSize="13sp"
+        android:focusable="true"
+        android:nextFocusUp="@id/btnLogin" />
+
+</LinearLayout>

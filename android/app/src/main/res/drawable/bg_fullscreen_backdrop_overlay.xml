@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Left-to-right frosted glass vignette so backdrop glows through behind glass buttons -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:startColor="#eb080c14"
+                android:centerColor="#a6080c14"
+                android:endColor="#33080c14"
+                android:type="linear" />
+        </shape>
+    </item>
+    <!-- Top-to-bottom smooth melt into deep glass obsidian -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#40080c14"
+                android:centerColor="#bf080c14"
+                android:endColor="#f7080c14"
+                android:type="linear" />
+        </shape>
+    </item>
+</layer-list>

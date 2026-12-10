@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "791022835608",
+    "firebase_url": "https://movie-acbde-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "movie-acbde",
+    "storage_bucket": "movie-acbde.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:791022835608:android:d697aef168aa8579cd7ded",
+        "android_client_info": {
+          "package_name": "com.animeneko.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCvvo6y9Y0jUmZt9gZnxXDxWWe6K6kUpJA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

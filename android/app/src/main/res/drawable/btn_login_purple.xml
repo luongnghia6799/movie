@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Focused state -->
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="#a78bfa"
+                android:endColor="#8b5cf6"
+                android:angle="45" />
+            <stroke android:width="2dp" android:color="#ffffff" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+    <!-- Normal state -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="#8b5cf6"
+                android:endColor="#6d28d9"
+                android:angle="45" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+</selector>

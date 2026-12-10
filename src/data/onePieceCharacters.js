@@ -1,0 +1,122 @@
+export const STRAW_HAT_PIRATES = [
+  {
+    id: 'luffy',
+    name: 'Monkey D. Luffy',
+    alias: 'Luffy Mũ Rơm / Thần Mặt Trời Nika',
+    japanese: 'モンキー・D・ルフィ',
+    role: 'Thuyền Trưởng (Captain)',
+    bounty: '฿ 3,000,000,000',
+    fruit: 'Hito Hito no Mi, Model: Nika (Gear 5)',
+    haki: 'Bá Vương (Haoshoku), Vũ Trang, Quan Sát Cấp Cao',
+    desc: 'Ước mơ tìm thấy kho báu One Piece và trở thành Vua Hải Tặc tự do nhất trên các vùng biển.',
+    color: '#dc2626'
+  },
+  {
+    id: 'zoro',
+    name: 'Roronoa Zoro',
+    alias: 'Thợ Săn Hải Tặc (Pirate Hunter)',
+    japanese: 'ロロノア・ゾロ',
+    role: 'Kiếm Sĩ / Thuyền Phó (First Mate)',
+    bounty: '฿ 1,111,000,000',
+    fruit: 'Không có (Tam Kiếm Phái Santoryu)',
+    haki: 'Bá Vương Quấn Quýt, Vũ Trang Cấp Cao Enma',
+    desc: 'Luyện tập trở thành Đệ Nhất Kiếm Sĩ Thế Giới, lời thề với người bạn thời thơ ấu Kuina.',
+    color: '#16a34a'
+  },
+  {
+    id: 'nami',
+    name: 'Nami',
+    alias: 'Miêu Tặc (Cat Burglar)',
+    japanese: 'ナミ',
+    role: 'Hoa Tiêu (Navigator)',
+    bounty: '฿ 366,000,000',
+    fruit: 'Gậy Thời Tiết Clima-Tact & Đám Mây Sấm Zeus',
+    haki: 'Cảm nhận khí tượng thiên tài',
+    desc: 'Ước mơ vẽ trọn vẹn tấm bản đồ của toàn bộ thế giới One Piece.',
+    color: '#f97316'
+  },
+  {
+    id: 'usopp',
+    name: 'Usopp',
+    alias: 'God Usopp / Sogeking',
+    japanese: 'ウソップ',
+    role: 'Xạ Thủ (Sniper)',
+    bounty: '฿ 500,000,000',
+    fruit: 'Ná Cao Su Kuro Kabuto & Đạn Pop Greens',
+    haki: 'Haki Quan Sát Tầm Xa',
+    desc: 'Ước mơ trở thành chiến binh dũng cảm của biển cả như những chiến binh dũng mãnh Elbaf.',
+    color: '#eab308'
+  },
+  {
+    id: 'sanji',
+    name: 'Vinsmoke Sanji',
+    alias: 'Hắc Cước (Black Leg)',
+    japanese: 'サンジ',
+    role: 'Đầu Bếp (Chef)',
+    bounty: '฿ 1,032,000,000',
+    fruit: 'Huyết thống Germa & Ifrit Jambe (Hỏa Ngục Điệp Cước)',
+    haki: 'Haki Quan Sát Cực Mạnh, Vũ Trang',
+    desc: 'Ước mơ tìm thấy vùng biển huyền thoại All Blue nơi hội tụ mọi loài cá trên thế giới.',
+    color: '#2563eb'
+  },
+  {
+    id: 'chopper',
+    name: 'Tony Tony Chopper',
+    alias: 'Kẻ Yêu Kẹo Bông (Cotton Candy Lover)',
+    japanese: 'トニートニー・チョッパー',
+    role: 'Bác Sĩ (Doctor)',
+    bounty: '฿ 1,000',
+    fruit: 'Hito Hito no Mi (Người Thường) & Rumble Ball',
+    haki: 'Y học thảo dược Drum Island',
+    desc: 'Ước mơ chữa trị được mọi căn bệnh hiểm nghèo nhất trên khắp thế gian.',
+    color: '#ec4899'
+  },
+  {
+    id: 'robin',
+    name: 'Nico Robin',
+    alias: 'Đứa Con Của Quỷ (Devil Child)',
+    japanese: 'ニコ・ロビン',
+    role: 'Nhà Khảo Cổ (Archaeologist)',
+    bounty: '฿ 930,000,000',
+    fruit: 'Hana Hana no Mi (Hoa Nở) - Demonio Fleur',
+    haki: 'Kỹ năng giải mã văn tự cổ Poneglyph',
+    desc: 'Người duy nhất đọc được Poneglyph để tìm ra sự thật về 100 Năm Trống và hòn đảo Laugh Tale.',
+    color: '#8b5cf6'
+  },
+  {
+    id: 'franky',
+    name: 'Franky (Cutty Flam)',
+    alias: 'Người Sắt (Iron Man / Cyborg Franky)',
+    japanese: 'フランキー',
+    role: 'Thợ Đóng Tàu (Shipwright)',
+    bounty: '฿ 394,000,000',
+    fruit: 'Người máy Cyborg siêu cấp & Robot Khổng Lồ General Franky',
+    haki: 'Công nghệ khoa học chế tạo tàu gỗ Adam',
+    desc: 'Người chế tạo chiến hạm Thousand Sunny với ước mơ con tàu vượt qua mọi phong ba đến tận cùng thế giới.',
+    color: '#06b6d4'
+  },
+  {
+    id: 'brook',
+    name: 'Brook',
+    alias: 'Linh Vương (Soul King)',
+    japanese: 'ブルック',
+    role: 'Nhạc Công (Musician)',
+    bounty: '฿ 383,000,000',
+    fruit: 'Yomi Yomi no Mi (Hồi Sinh) - Linh Hồn Băng Giá',
+    haki: 'Kiếm pháp Hàn Băng & Ca Khúc Binks no Sake',
+    desc: 'Ước mơ hoàn thành lời hứa tái ngộ chú cá voi Laboon tại Mũi Song Sinh sau 50 năm xa cách.',
+    color: '#a855f7'
+  },
+  {
+    id: 'jinbe',
+    name: 'Jinbe',
+    alias: 'Hiệp Sĩ Biển Xanh (Knight of the Sea)',
+    japanese: 'ジンベエ',
+    role: 'Người Lái Tàu (Helmsman)',
+    bounty: '฿ 1,100,000,000',
+    fruit: 'Karate Người Cá (Fish-Man Karate) Cấp Thượng Thừa',
+    haki: 'Haki Vũ Trang Cường Hóa',
+    desc: 'Cựu Thất Vũ Hải mang ước mơ giải phóng và hòa bình bình đẳng cho toàn thể chủng tộc Người Cá.',
+    color: '#0284c7'
+  }
+];
