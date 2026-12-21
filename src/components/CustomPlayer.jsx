@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Hls from 'hls.js';
+import { Zap, SkipForward, Info } from 'lucide-react';
 import { fetchSkipTimes } from '../services/api';
 
 const CustomPlayer = ({
@@ -18,15 +19,17 @@ const CustomPlayer = ({
   const retryCountRef = useRef(0);
   const [hasError, setHasError] = useState(false);
 
-  // Skip Intro / Outro states
-  const [skipTimes, setSkipTimes] = useState({ op: null, ed: null });
+  // Skip Intro / Recap / Outro states
+  const [skipTimes, setSkipTimes] = useState({ op: null, recap: null, ed: null, source: null });
   const [skipButton, setSkipButton] = useState(null); // { label: string, targetTime: number }
   const [autoSkipNotice, setAutoSkipNotice] = useState(null);
   const [isAutoSkipEnabled, setIsAutoSkipEnabled] = useState(() => {
     return localStorage.getItem('auto_skip_intro_outro') !== 'false';
   });
   const hasAutoSkippedOpRef = useRef(false);
+  const hasAutoSkippedRecapRef = useRef(false);
   const hasAutoSkippedEdRef = useRef(false);
+  const skipFetchedForSrcRef = useRef('');
 
   const isAppleDevice = /iPad|iPhone|iPod|Macintosh/i.test(navigator.userAgent) || 
     (navigator.maxTouchPoints > 1 && /Mac/i.test(navigator.platform));
@@ -40,28 +43,31 @@ const CustomPlayer = ({
     retryCountRef.current = 0;
     setSkipButton(null);
     setAutoSkipNotice(null);
+    setSkipTimes({ op: null, recap: null, ed: null, source: null });
     hasAutoSkippedOpRef.current = false;
+    hasAutoSkippedRecapRef.current = false;
     hasAutoSkippedEdRef.current = false;
-
-    // Fetch Intro / Outro times from AniSkip / IntroDB
-    let active = true;
-    const loadSkips = async () => {
-      try {
-        const times = await fetchSkipTimes(movieTitle, originTitle, currentEpisodeName);
-        if (active) {
-          setSkipTimes(times);
-          console.log("[Intro/Outro Skip API Loaded]", times);
-        }
-      } catch (err) {
-        console.warn("Failed to load skip times:", err);
-      }
-    };
-    loadSkips();
-
-    return () => {
-      active = false;
-    };
+    skipFetchedForSrcRef.current = '';
   }, [src, currentEpisodeName, movieTitle, originTitle]);
+
+  const handleLoadedMetadata = async (e) => {
+    const videoDuration = e.currentTarget?.duration || 0;
+    const fetchKey = `${src}::${currentEpisodeName}`;
+    if (skipFetchedForSrcRef.current === fetchKey) return;
+    skipFetchedForSrcRef.current = fetchKey;
+
+    try {
+      const times = await fetchSkipTimes(movieTitle, originTitle, currentEpisodeName, videoDuration);
+      if (skipFetchedForSrcRef.current === fetchKey) {
+        setSkipTimes(times);
+        if (times.source) {
+          console.log(`[Skip Timeline Loaded · ${times.source}]`, times);
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to load skip times:', err);
+    }
+  };
 
   useEffect(() => {
     if (hasError) return;
@@ -204,7 +210,7 @@ const CustomPlayer = ({
     const nextVal = !isAutoSkipEnabled;
     setIsAutoSkipEnabled(nextVal);
     localStorage.setItem('auto_skip_intro_outro', String(nextVal));
-    triggerNotice(nextVal ? "⚡ Đã BẬT tự động bỏ qua Intro/Outro" : "Đã TẮT tự động bỏ qua");
+    triggerNotice(nextVal ? 'Đã bật tự động bỏ qua Intro / Outro' : 'Đã tắt tự động bỏ qua');
   };
 
   const handleManualSkip = () => {
@@ -219,55 +225,45 @@ const CustomPlayer = ({
     const currentTime = video.currentTime;
     const duration = video.duration || 0;
 
-    // 1. Check OP / Intro Range
-    let inOpRange = false;
-    let targetOpEnd = -1;
-    if (skipTimes.op) {
-      if (currentTime >= skipTimes.op.start && currentTime < skipTimes.op.end) {
-        inOpRange = true;
-        targetOpEnd = skipTimes.op.end;
-      }
-    } else if (duration > 600) { // Smart fallback: 60s - 150s for standard anime/tv intro
-      if (currentTime >= 60 && currentTime < 150) {
-        inOpRange = true;
-        targetOpEnd = 150;
-      }
-    }
+    // Only skip using verified AniSkip / IntroDB timestamps (no blind guessing)
+    const inOpRange =
+      skipTimes.op && currentTime >= skipTimes.op.start && currentTime < skipTimes.op.end - 0.5;
+    const inRecapRange =
+      skipTimes.recap && currentTime >= skipTimes.recap.start && currentTime < skipTimes.recap.end - 0.5;
+    const inEdRange =
+      skipTimes.ed && currentTime >= skipTimes.ed.start && currentTime < skipTimes.ed.end - 0.5;
 
-    // 2. Check ED / Outro Range
-    let inEdRange = false;
-    let targetEdEnd = -1;
-    if (skipTimes.ed) {
-      if (currentTime >= skipTimes.ed.start && currentTime < skipTimes.ed.end) {
-        inEdRange = true;
-        targetEdEnd = skipTimes.ed.end;
-      }
-    } else if (duration > 600) { // Smart fallback: last 90s for ending
-      const outroThreshold = duration - 90;
-      if (currentTime >= outroThreshold && currentTime < duration - 5) {
-        inEdRange = true;
-        targetEdEnd = duration - 3;
-      }
-    }
+    const sourceTag = skipTimes.source ? ` · ${skipTimes.source}` : '';
 
-    // Handle Skip Action
     if (inOpRange) {
+      const target = Math.min(skipTimes.op.end, duration ? duration - 1 : skipTimes.op.end);
       if (isAutoSkipEnabled && !hasAutoSkippedOpRef.current) {
         hasAutoSkippedOpRef.current = true;
-        video.currentTime = targetOpEnd + 0.5;
-        triggerNotice("⚡ Đã tự động bỏ qua Intro");
+        video.currentTime = target;
+        triggerNotice(`Đã tự động bỏ qua Intro${sourceTag}`);
         setSkipButton(null);
       } else if (!isAutoSkipEnabled) {
-        setSkipButton({ label: "⏭ Bỏ qua Intro", targetTime: targetOpEnd + 0.5 });
+        setSkipButton({ label: 'Bỏ qua Intro', targetTime: target });
+      }
+    } else if (inRecapRange) {
+      const target = Math.min(skipTimes.recap.end, duration ? duration - 1 : skipTimes.recap.end);
+      if (isAutoSkipEnabled && !hasAutoSkippedRecapRef.current) {
+        hasAutoSkippedRecapRef.current = true;
+        video.currentTime = target;
+        triggerNotice(`Đã tự động bỏ qua Recap${sourceTag}`);
+        setSkipButton(null);
+      } else if (!isAutoSkipEnabled) {
+        setSkipButton({ label: 'Bỏ qua Recap', targetTime: target });
       }
     } else if (inEdRange) {
+      const target = Math.min(skipTimes.ed.end, duration ? duration - 1 : skipTimes.ed.end);
       if (isAutoSkipEnabled && !hasAutoSkippedEdRef.current) {
         hasAutoSkippedEdRef.current = true;
-        video.currentTime = targetEdEnd;
-        triggerNotice("⚡ Đã tự động bỏ qua Outro / Ending");
+        video.currentTime = target;
+        triggerNotice(`Đã tự động bỏ qua Outro${sourceTag}`);
         setSkipButton(null);
       } else if (!isAutoSkipEnabled) {
-        setSkipButton({ label: "⏭ Bỏ qua Outro", targetTime: targetEdEnd });
+        setSkipButton({ label: 'Bỏ qua Outro', targetTime: target });
       }
     } else {
       setSkipButton(null);
@@ -299,23 +295,9 @@ const CustomPlayer = ({
           style={{ width: '100%', height: '100%', border: 0 }}
           referrerPolicy="strict-origin-when-cross-origin"
         />
-        <div style={{
-          position: 'absolute',
-          bottom: '12px',
-          right: '12px',
-          background: 'rgba(0,0,0,0.85)',
-          backdropFilter: 'blur(8px)',
-          border: '1px solid rgba(255,255,255,0.15)',
-          padding: '8px 14px',
-          borderRadius: '8px',
-          color: '#fff',
-          fontSize: '12px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          zIndex: 10
-        }}>
-          <span>💡 Nếu máy chủ bị gián đoạn, hãy đổi sang nguồn <b>KKPhim / VSMOV / Nguồn C</b> (icon 🗄️ góc trên phải)</span>
+        <div className="player-fallback-notice">
+          <Info size={14} />
+          <span>Nếu máy chủ bị gián đoạn, hãy thử đổi server phát bên dưới hoặc tải lại trang.</span>
         </div>
       </div>
     );
@@ -328,6 +310,7 @@ const CustomPlayer = ({
     >
       <video
         ref={videoRef}
+        onLoadedMetadata={handleLoadedMetadata}
         onEnded={handleVideoEnded}
         onTimeUpdate={handleTimeUpdate}
         controls
@@ -338,81 +321,33 @@ const CustomPlayer = ({
 
       {/* Auto-Skip Toggle Switch in Player Top Right */}
       <button
+        type="button"
         onClick={toggleAutoSkip}
         title="Bật/Tắt tự động bỏ qua đoạn mở đầu và kết thúc phim"
-        style={{
-          position: 'absolute',
-          top: '16px',
-          right: '16px',
-          background: isAutoSkipEnabled ? 'rgba(0, 240, 118, 0.18)' : 'rgba(15, 23, 42, 0.75)',
-          backdropFilter: 'blur(12px)',
-          border: isAutoSkipEnabled ? '1px solid #00f076' : '1px solid rgba(255, 255, 255, 0.2)',
-          color: isAutoSkipEnabled ? '#00f076' : '#94a3b8',
-          borderRadius: '20px',
-          padding: '6px 14px',
-          fontSize: '12px',
-          fontWeight: '700',
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '6px',
-          zIndex: 20,
-          transition: 'all 0.25s ease'
-        }}
+        className={`player-autoskip-btn ${isAutoSkipEnabled ? 'active' : ''}`}
       >
-        <span>⚡ Auto Skip: {isAutoSkipEnabled ? 'BẬT' : 'TẮT'}</span>
+        <Zap size={13} />
+        <span>Auto Skip</span>
+        <span className="player-autoskip-state">{isAutoSkipEnabled ? 'BẬT' : 'TẮT'}</span>
       </button>
 
       {/* Skip Button Floating Overlay (Bottom Right) */}
       {skipButton && (
         <button
+          type="button"
           onClick={handleManualSkip}
-          style={{
-            position: 'absolute',
-            bottom: '72px',
-            right: '24px',
-            background: 'linear-gradient(135deg, #00f076 0%, #00c853 100%)',
-            border: 'none',
-            color: '#060a12',
-            borderRadius: '24px',
-            padding: '10px 22px',
-            fontSize: '14px',
-            fontWeight: '800',
-            cursor: 'pointer',
-            boxShadow: '0 8px 24px rgba(0, 240, 118, 0.35)',
-            zIndex: 20,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            animation: 'fadeIn 0.3s ease-out'
-          }}
+          className="player-skip-btn"
         >
-          {skipButton.label}
+          <SkipForward size={14} />
+          <span>{skipButton.label}</span>
         </button>
       )}
 
       {/* Auto-Skip Toast Notification (Bottom Center) */}
       {autoSkipNotice && (
-        <div
-          style={{
-            position: 'absolute',
-            bottom: '80px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            background: 'rgba(8, 12, 20, 0.88)',
-            backdropFilter: 'blur(12px)',
-            border: '1px solid rgba(0, 240, 118, 0.4)',
-            color: '#00f076',
-            borderRadius: '20px',
-            padding: '8px 20px',
-            fontSize: '13px',
-            fontWeight: '700',
-            boxShadow: '0 8px 20px rgba(0,0,0,0.5)',
-            zIndex: 20,
-            animation: 'fadeIn 0.25s ease-out'
-          }}
-        >
-          {autoSkipNotice}
+        <div className="player-toast-notice" role="status">
+          <Zap size={13} className="player-toast-icon" />
+          <span>{autoSkipNotice}</span>
         </div>
       )}
     </div>

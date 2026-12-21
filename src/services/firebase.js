@@ -77,48 +77,59 @@ export const subscribeUserData = (syncKey, onUpdate) => {
   });
 };
 
-// Merge local storage data with Firestore data
+// Fetch user data once from Firestore (returns null if doc doesn't exist yet)
+export const fetchUserDataOnce = async (syncKey) => {
+  if (!db || !syncKey) return null;
+  try {
+    const docRef = doc(db, 'users', syncKey);
+    const docSnap = await getDoc(docRef);
+    if (docSnap.exists()) {
+      const data = docSnap.data();
+      return {
+        watchlist: Array.isArray(data.watchlist) ? data.watchlist : [],
+        watchHistory: Array.isArray(data.watchHistory) ? data.watchHistory : []
+      };
+    }
+    return null;
+  } catch (err) {
+    console.error('Error fetching user data from Firestore:', err);
+    return null;
+  }
+};
+
+// Link to an existing cloud syncKey: Cloud is source of truth if it exists;
+// only seed from local data when the cloud document is brand new (does not exist yet).
 export const mergeLocalDataToFirebase = async (syncKey, localWatchlist, localWatchHistory) => {
   if (!db || !syncKey) return null;
   try {
     const docRef = doc(db, 'users', syncKey);
     const docSnap = await getDoc(docRef);
-    
-    let remoteWatchlist = [];
-    let remoteHistory = [];
-    
+
     if (docSnap.exists()) {
       const data = docSnap.data();
-      remoteWatchlist = data.watchlist || [];
-      remoteHistory = data.watchHistory || [];
+      return {
+        watchlist: Array.isArray(data.watchlist) ? data.watchlist : [],
+        watchHistory: Array.isArray(data.watchHistory) ? data.watchHistory : []
+      };
     }
 
-    // Merge logic: combine both and filter out duplicates based on slug + source
-    const mergedWatchlist = [...remoteWatchlist];
-    localWatchlist.forEach(item => {
-      const exists = mergedWatchlist.some(m => m.slug === item.slug && m.source === item.source);
-      if (!exists) mergedWatchlist.push(item);
-    });
+    // Brand new cloud document: initialize with current local data
+    const initialWatchlist = Array.isArray(localWatchlist) ? localWatchlist : [];
+    const initialHistory = Array.isArray(localWatchHistory) ? localWatchHistory.slice(0, 20) : [];
 
-    const mergedHistory = [...remoteHistory];
-    localWatchHistory.forEach(item => {
-      const exists = mergedHistory.some(m => m.slug === item.slug && m.source === item.source);
-      if (!exists) mergedHistory.push(item);
-    });
+    await setDoc(
+      docRef,
+      {
+        watchlist: initialWatchlist,
+        watchHistory: initialHistory,
+        updatedAt: new Date().toISOString()
+      },
+      { merge: true }
+    );
 
-    // Sort or cap histories to keep standard limit (e.g. 20)
-    const finalHistory = mergedHistory.slice(0, 20);
-
-    // Save back to Firestore
-    await setDoc(docRef, {
-      watchlist: mergedWatchlist,
-      watchHistory: finalHistory,
-      updatedAt: new Date().toISOString()
-    }, { merge: true });
-
-    return { watchlist: mergedWatchlist, watchHistory: finalHistory };
+    return { watchlist: initialWatchlist, watchHistory: initialHistory };
   } catch (err) {
-    console.error("Error merging data with Firestore:", err);
+    console.error('Error syncing data with Firestore:', err);
     return null;
   }
 };

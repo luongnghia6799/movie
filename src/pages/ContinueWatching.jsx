@@ -1,7 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Trash2 } from 'lucide-react';
-import MovieCard from '../components/MovieCard';
+import { Play, Trash2, X, Clock } from 'lucide-react';
+
+const formatTime = (sec) => {
+  if (!sec || isNaN(sec)) return '';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
+};
+
+const getSavedProgress = (item) => {
+  try {
+    const key =
+      item.name && item.lastEpisodeName
+        ? `watch-progress:${item.name}:${item.lastEpisodeName}`
+        : null;
+    if (!key) return 0;
+    const raw = localStorage.getItem(key);
+    const val = raw ? parseFloat(raw) : 0;
+    return val > 10 ? val : 0;
+  } catch {
+    return 0;
+  }
+};
 
 const ContinueWatching = ({ watchHistory = [], removeFromWatchHistory, apiSource }) => {
   const navigate = useNavigate();
@@ -17,25 +38,15 @@ const ContinueWatching = ({ watchHistory = [], removeFromWatchHistory, apiSource
 
   const handleContextMenu = (e, movie) => {
     e.preventDefault();
-    // Adjust menu position if it exceeds window boundaries
-    const menuWidth = 220;
-    const menuHeight = 50;
+    const menuWidth = 230;
+    const menuHeight = 56;
     let x = e.clientX;
     let y = e.clientY;
 
-    if (x + menuWidth > window.innerWidth) {
-      x = window.innerWidth - menuWidth - 10;
-    }
-    if (y + menuHeight > window.innerHeight) {
-      y = window.innerHeight - menuHeight - 10;
-    }
+    if (x + menuWidth > window.innerWidth) x = window.innerWidth - menuWidth - 10;
+    if (y + menuHeight > window.innerHeight) y = window.innerHeight - menuHeight - 10;
 
-    setContextMenu({
-      visible: true,
-      x,
-      y,
-      movie
-    });
+    setContextMenu({ visible: true, x, y, movie });
   };
 
   const handleRemove = (e) => {
@@ -49,38 +60,124 @@ const ContinueWatching = ({ watchHistory = [], removeFromWatchHistory, apiSource
   return (
     <div className="page-wrapper fade-in">
       <div className="page-header">
-        <h1 className="page-title">Tiếp tục xem</h1>
-        <p style={{ color: 'var(--text-muted)' }}>
-          Danh sách các bộ phim bạn đang xem dở. Click để tiếp tục xem tập cuối nhanh nhất. Nhấp chuột phải (hoặc nhấn giữ) vào phim để xóa.
-        </p>
+        <div>
+          <span className="page-eyebrow">Nhật ký phòng chiếu</span>
+          <h1 className="page-title">Tiếp tục xem</h1>
+          <p className="page-subtitle">
+            {watchHistory.length > 0
+              ? `${watchHistory.length} tác phẩm đang xem dở — chạm để phát tiếp ngay vị trí cũ.`
+              : 'Các bộ phim bạn đang xem dở sẽ được lưu tự động tại đây.'}
+          </p>
+        </div>
       </div>
 
       {watchHistory.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '5rem 0', color: 'var(--text-muted)' }}>
-          <p style={{ fontSize: '1.2rem', marginBottom: '0.5rem' }}>Lịch sử xem đang trống.</p>
-          <p style={{ fontSize: '0.95rem' }}>Hãy bấm chọn tập bất kỳ của một bộ phim để bắt đầu lưu lịch sử.</p>
+        <div className="empty-state-editorial">
+          <h3>Lịch sử xem đang trống</h3>
+          <p>
+            Hãy chọn một tập phim bất kỳ để hệ thống tự động lưu lại tiến trình xem của bạn.
+          </p>
+          <button className="btn btn-primary" onClick={() => navigate('/')}>
+            Quay về trang chủ
+          </button>
         </div>
       ) : (
-        <div className="grid-container">
-          {watchHistory.map((historyItem) => {
-            const movieMeta = {
-              id: historyItem.id,
-              name: `${historyItem.name} (${historyItem.lastEpisodeName})`,
-              slug: historyItem.slug,
-              posterUrl: historyItem.posterUrl,
-              thumbUrl: historyItem.thumbUrl,
-              source: historyItem.source,
-              year: historyItem.year,
-              quality: historyItem.quality,
-              lang: historyItem.lang
-            };
+        <div className="continue-grid-editorial">
+          {watchHistory.map((item) => {
+            const savedSec = getSavedProgress(item);
+            // Estimate visual progress bar width (assume ~24m for anime/series or ~45m, clamped 15%-92%)
+            const progressPct = savedSec > 0 ? Math.min(92, Math.max(15, Math.round((savedSec / 1440) * 100))) : 22;
+            const epLabel = item.lastEpisodeName
+              ? item.lastEpisodeName.toLowerCase().includes('tập')
+                ? item.lastEpisodeName
+                : `Tập ${item.lastEpisodeName}`
+              : 'Đang xem';
+            const imgSrc = item.thumbUrl || item.posterUrl || 'https://placehold.co/640x360?text=No+Image';
+
             return (
-              <MovieCard
-                key={`${historyItem.source}-${historyItem.slug}`}
-                movie={movieMeta}
-                onClick={() => navigate(`/movie/${historyItem.source || apiSource}/${historyItem.slug}`)}
-                onContextMenu={(e) => handleContextMenu(e, historyItem)}
-              />
+              <article
+                key={`${item.source}-${item.slug}`}
+                className="continue-card-editorial"
+                onClick={() => navigate(`/movie/${item.source || apiSource}/${item.slug}`)}
+                onContextMenu={(e) => handleContextMenu(e, item)}
+              >
+                <div className="continue-thumb-wrap">
+                  <img
+                    src={imgSrc}
+                    alt={item.name}
+                    loading="lazy"
+                    decoding="async"
+                    className="continue-thumb-img"
+                    onError={(e) => {
+                      if (item.posterUrl && e.target.src !== item.posterUrl) {
+                        e.target.src = item.posterUrl;
+                      } else {
+                        e.target.src = 'https://placehold.co/640x360?text=No+Image';
+                      }
+                    }}
+                  />
+                  <div className="continue-thumb-scrim" />
+
+                  <span className="continue-ep-pill">{epLabel}</span>
+
+                  {removeFromWatchHistory && (
+                    <button
+                      type="button"
+                      className="history-card-remove-btn"
+                      title="Xóa khỏi danh sách xem tiếp"
+                      aria-label={`Xóa ${item.name} khỏi danh sách xem tiếp`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeFromWatchHistory(item.slug, item.source);
+                      }}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+
+                  <div className="continue-play-overlay">
+                    <div className="continue-play-circle">
+                      <Play size={18} fill="currentColor" />
+                    </div>
+                  </div>
+
+                  {/* Subtle Antique Gold Progress Bar */}
+                  <div className="continue-progress-track">
+                    <div
+                      className="continue-progress-fill"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="continue-card-body">
+                  <h3 className="continue-card-title" title={item.name}>
+                    {item.name}
+                  </h3>
+                  <div className="continue-card-meta">
+                    {savedSec > 0 ? (
+                      <span className="continue-time-highlight">
+                        <Clock size={12} />
+                        Đã xem {formatTime(savedSec)}
+                      </span>
+                    ) : (
+                      <span className="continue-time-highlight">Tiếp tục {epLabel}</span>
+                    )}
+                    {item.quality && (
+                      <>
+                        <span className="card-meta-sep">·</span>
+                        <span>{item.quality}</span>
+                      </>
+                    )}
+                    {item.lang && (
+                      <>
+                        <span className="card-meta-sep">·</span>
+                        <span>{item.lang}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </article>
             );
           })}
         </div>
@@ -90,47 +187,12 @@ const ContinueWatching = ({ watchHistory = [], removeFromWatchHistory, apiSource
         <div
           className="custom-context-menu"
           style={{
-            position: 'fixed',
             top: contextMenu.y,
-            left: contextMenu.x,
-            zIndex: 9999,
-            background: 'var(--glass-bg)',
-            border: '1px solid var(--glass-border)',
-            borderRadius: '12px',
-            padding: '6px',
-            boxShadow: 'var(--shadow-main)',
-            backdropFilter: 'blur(20px)',
-            WebkitBackdropFilter: 'blur(20px)',
-            minWidth: '220px',
-            animation: 'pageSlideIn 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards'
+            left: contextMenu.x
           }}
           onClick={(e) => e.stopPropagation()}
         >
-          <button
-            onClick={handleRemove}
-            style={{
-              width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              padding: '10px 12px',
-              background: 'transparent',
-              border: 'none',
-              borderRadius: '8px',
-              color: '#ef4444',
-              cursor: 'pointer',
-              fontSize: '0.9rem',
-              fontWeight: '600',
-              textAlign: 'left',
-              transition: 'var(--transition-smooth)'
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = 'rgba(239, 68, 68, 0.12)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'transparent';
-            }}
-          >
+          <button onClick={handleRemove} className="context-menu-danger-btn">
             <Trash2 size={16} />
             Xóa khỏi danh sách xem tiếp
           </button>

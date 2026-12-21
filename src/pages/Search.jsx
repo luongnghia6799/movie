@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import MovieCard from '../components/MovieCard';
+import CustomSelect from '../components/CustomSelect';
 import { searchMovies } from '../services/api';
 
 const Search = ({ apiSource, watchlist = [], watchHistory = [], toggleWatchlist, onWatchEpisode }) => {
@@ -84,53 +85,42 @@ const Search = ({ apiSource, watchlist = [], watchHistory = [], toggleWatchlist,
 
   return (
     <div className="page-wrapper fade-in">
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+      <div className="page-header">
         <div>
-          <h1 className="page-title">Kết quả tìm kiếm</h1>
-          <p style={{ color: 'var(--text-muted)' }}>
-            Tìm thấy {filteredMovies.length} kết quả cho từ khóa "{query}" từ nguồn{' '}
-            <span style={{ color: 'var(--brand-red)', fontWeight: 'bold', textTransform: 'uppercase' }}>
-              {apiSource}
-            </span>
+          <span className="page-eyebrow">Kết quả tìm kiếm</span>
+          <h1 className="page-title">&ldquo;{query}&rdquo;</h1>
+          <p className="page-subtitle">
+            Tìm thấy {filteredMovies.length} tác phẩm phù hợp.
           </p>
         </div>
 
         {/* Year Filter Dropdown */}
         {movies.length > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-muted)' }}>Lọc theo năm:</span>
-            <select
-              value={selectedYear}
-              onChange={(e) => setSelectedYear(e.target.value)}
-              style={{
-                background: 'var(--bg-card)',
-                border: '1px solid var(--glass-border)',
-                color: 'var(--text-main)',
-                padding: '0.5rem 1rem',
-                borderRadius: '8px',
-                outline: 'none',
-                cursor: 'pointer',
-                fontWeight: 600,
-                fontSize: '0.9rem'
-              }}
-            >
-              {availableYears.map(yr => (
-                <option key={yr} value={yr} style={{ background: 'var(--bg-secondary)', color: 'var(--text-main)' }}>
-                  {yr === 'Tất cả' ? 'Tất cả năm' : yr}
-                </option>
-              ))}
-            </select>
+          <div className="premium-filter-bar">
+            <div className="premium-filter-group">
+              <span className="filter-label">Lọc theo năm</span>
+              <CustomSelect
+                options={availableYears.map((yr) => ({
+                  label: yr === 'Tất cả' ? 'Tất cả năm' : String(yr),
+                  value: yr
+                }))}
+                value={selectedYear}
+                onChange={(val) => setSelectedYear(val)}
+                minWidth="165px"
+                ariaLabel="Lọc theo năm"
+              />
+            </div>
           </div>
         )}
       </div>
 
       {filteredMovies.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '5rem 0', color: 'var(--text-muted)' }}>
-          <p style={{ fontSize: '1.2rem', marginBottom: '0.5rem' }}>Không tìm thấy kết quả phù hợp.</p>
-          <p style={{ fontSize: '0.95rem' }}>
+        <div className="empty-state-editorial">
+          <h3>Không tìm thấy kết quả phù hợp</h3>
+          <p>
             {selectedYear !== 'Tất cả'
               ? `Không có phim sản xuất năm ${selectedYear} trên trang này. Hãy thử chọn năm khác hoặc trang khác.`
-              : 'Hãy thử từ khóa khác hoặc chuyển nguồn API ở thanh điều hướng.'}
+              : 'Hãy thử tìm với từ khóa khác nhé.'}
           </p>
         </div>
       ) : (

@@ -82,14 +82,16 @@ const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser
 
       if (isFirebaseValid) {
         setImportStatus('loading');
-        const merged = await mergeLocalDataToFirebase(code, watchlist, watchHistory);
-        if (merged) {
+        const cloudData = await mergeLocalDataToFirebase(code, watchlist, watchHistory);
+        if (cloudData) {
           localStorage.setItem('syncCode', code);
+          localStorage.setItem('watchlist', JSON.stringify(cloudData.watchlist));
+          localStorage.setItem('watchHistory', JSON.stringify(cloudData.watchHistory));
           setSyncCode(code);
           setImportStatus('success');
           setTimeout(() => {
             window.location.reload();
-          }, 1500);
+          }, 900);
         } else {
           setImportStatus('error');
         }
@@ -205,12 +207,12 @@ const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser
           <X size={20} />
         </button>
 
-        <div style={{ textAlign: 'center', marginBottom: '1.2rem' }}>
-          <h2 style={{ fontSize: '1.6rem', fontWeight: '800', background: 'var(--brand-gradient)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', display: 'inline-flex', alignItems: 'center', gap: '0.6rem', justifyContent: 'center' }}>
-            {isFirebaseValid ? <Cloud size={24} style={{ color: 'var(--brand-green)' }} /> : <QrCode size={24} style={{ color: 'var(--brand-green)' }} />}
-            ĐỒNG BỘ THIẾT BỊ
+        <div className="sync-header">
+          <h2 className="sync-title">
+            {isFirebaseValid ? <Cloud size={22} /> : <QrCode size={22} />}
+            Đồng bộ thiết bị
           </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.4rem' }}>
+          <p className="sync-subtitle">
             {isFirebaseValid 
               ? 'Tự động đồng bộ thời gian thực tiến trình xem và yêu thích qua Cloud.'
               : 'Đồng bộ hóa danh sách yêu thích và tiến trình xem tiếp sang thiết bị khác của bạn.'}
@@ -219,18 +221,18 @@ const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser
 
         {/* Tab Selection */}
         {isFirebaseValid && (
-          <div style={{ display: 'flex', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--glass-border)', borderRadius: '8px', padding: '4px', marginBottom: '1.2rem' }}>
+          <div className="sync-tabs">
             <button 
               onClick={() => setActiveTab('code')}
-              style={{ flex: 1, padding: '0.6rem', borderRadius: '6px', background: activeTab === 'code' ? 'var(--brand-green)' : 'transparent', color: activeTab === 'code' ? '#000' : 'var(--text-muted)', border: 'none', fontSize: '0.85rem', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', transition: 'all 0.2s' }}
+              className={`sync-tab-btn ${activeTab === 'code' ? 'active' : ''}`}
             >
-              <QrCode size={16} /> Mã đồng bộ & QR
+              <QrCode size={15} /> Mã đồng bộ & QR
             </button>
             <button 
               onClick={() => setActiveTab('auth')}
-              style={{ flex: 1, padding: '0.6rem', borderRadius: '6px', background: activeTab === 'auth' ? 'var(--brand-green)' : 'transparent', color: activeTab === 'auth' ? '#000' : 'var(--text-muted)', border: 'none', fontSize: '0.85rem', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', transition: 'all 0.2s' }}
+              className={`sync-tab-btn ${activeTab === 'auth' ? 'active' : ''}`}
             >
-              <User size={16} /> {currentUser ? 'Tài khoản' : 'Đăng nhập / Đăng ký'}
+              <User size={15} /> {currentUser ? 'Tài khoản' : 'Đăng nhập / Đăng ký'}
             </button>
           </div>
         )}
@@ -241,7 +243,7 @@ const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser
             <>
               {/* Firebase Active Mode Status */}
               {isFirebaseValid ? (
-                <div style={{ background: 'rgba(0, 240, 118, 0.05)', border: '1px solid rgba(0, 240, 118, 0.15)', borderRadius: '12px', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                <div className="sync-status-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: '0.78rem', fontWeight: 'bold', color: 'var(--brand-green)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                       ● Cloud Sync Đang Hoạt Động {currentUser && '(Đã liên kết account)'}
@@ -278,11 +280,11 @@ const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser
               )}
 
               {/* QR Code Section */}
-              <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.8rem' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: '700', color: 'var(--brand-green)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              <div className="sync-qr-card">
+                <span style={{ fontSize: '0.72rem', fontWeight: '600', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.16em' }}>
                   Quét mã QR từ điện thoại
                 </span>
-                <div style={{ background: '#ffffff', padding: '10px', borderRadius: '8px', border: '1px solid rgba(0, 240, 118, 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '160px', height: '160px', boxShadow: '0 4px 15px rgba(0, 240, 118, 0.15)' }}>
+                <div style={{ background: '#ffffff', padding: '10px', borderRadius: '6px', border: '1px solid var(--accent-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '160px', height: '160px' }}>
                   <img 
                     src={qrCodeApiUrl} 
                     alt="Sync QR Code" 

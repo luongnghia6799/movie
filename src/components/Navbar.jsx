@@ -1,68 +1,141 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Search, Home, Cloud, X, Loader2, Sun, Moon, Star, Clock, Database, Compass, Menu, Film, Swords } from 'lucide-react';
-import { searchMovies } from '../services/api';
+import {
+  Search,
+  Home,
+  Cloud,
+  X,
+  Loader2,
+  Star,
+  Clock,
+  Compass,
+  Film,
+  User
+} from 'lucide-react';
+import { searchMovies, searchActors } from '../services/api';
 
 const Navbar = ({ apiSource, setApiSource, onOpenSync }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchActive, setIsSearchActive] = useState(false);
-  const [isSourceDropdownOpen, setIsSourceDropdownOpen] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isSearchClosing, setIsSearchClosing] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
+  const [actorSuggestions, setActorSuggestions] = useState([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('theme') || 'dark';
-  });
+  const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'dark');
+
   const navigate = useNavigate();
   const location = useLocation();
   const searchInputRef = useRef(null);
-  const dropdownRef = useRef(null);
+  const closeTimerRef = useRef(null);
 
-  const isMoviePage = location.pathname.startsWith('/movie');
-  const isYugiohPage = location.pathname.startsWith('/yugioh');
+  const openSearch = () => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setIsSearchClosing(false);
+    setIsSearchActive(true);
+  };
 
-  // Apply theme class/attribute on initial mount & state change
+  const closeSearch = () => {
+    if (!isSearchActive || isSearchClosing) return;
+    setIsSearchClosing(true);
+    closeTimerRef.current = setTimeout(() => {
+      setIsSearchActive(false);
+      setIsSearchClosing(false);
+      closeTimerRef.current = null;
+    }, 200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  const isHomePage = location.pathname === '/';
+
+  // Apply theme attribute
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  // Close mobile menu on location change
+  // Track window scroll for header frosted-glass transition
   useEffect(() => {
-    setIsMobileMenuOpen(false);
-  }, [location]);
-
-  // Handle clicking outside to close API source dropdown
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setIsSourceDropdownOpen(false);
-      }
+    const handleScroll = () => {
+      setIsScrolled(window.scrollY > 24);
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const toggleTheme = () => {
+  const toggleTheme = (e) => {
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
-    setTheme(nextTheme);
-    localStorage.setItem('theme', nextTheme);
-    document.documentElement.setAttribute('data-theme', nextTheme);
+    const applyThemeInstant = () => {
+      document.documentElement.classList.add('theme-switching');
+      setTheme(nextTheme);
+      localStorage.setItem('theme', nextTheme);
+      document.documentElement.setAttribute('data-theme', nextTheme);
+      // Force single style flush, then re-enable normal hover transitions on next frame
+      void document.documentElement.offsetHeight;
+      requestAnimationFrame(() => {
+        document.documentElement.classList.remove('theme-switching');
+      });
+    };
+
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) {
+      applyThemeInstant();
+      return;
+    }
+
+    const rect = e?.currentTarget?.getBoundingClientRect();
+    const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 40;
+    const y = rect ? rect.top + rect.height / 2 : 36;
+
+    // Lightweight single-layer GPU opacity dimmer flash (0 framedrops)
+    const flash = document.createElement('div');
+    flash.className = `lamp-dimmer-flash ${nextTheme === 'light' ? 'to-light' : 'to-dark'}`;
+    flash.style.setProperty('--lamp-x', `${x}px`);
+    flash.style.setProperty('--lamp-y', `${y}px`);
+    document.body.appendChild(flash);
+
+    requestAnimationFrame(() => {
+      flash.classList.add('peak');
+    });
+
+    setTimeout(() => {
+      applyThemeInstant();
+      flash.classList.remove('peak');
+      flash.classList.add('fade');
+    }, 110);
+
+    setTimeout(() => {
+      flash.remove();
+    }, 440);
   };
 
-  // Debounced search suggestions fetching
+  // Debounced search suggestions (Movies + Actors in parallel)
   useEffect(() => {
     if (!searchQuery.trim() || searchQuery.trim().length < 2) {
       setSuggestions([]);
+      setActorSuggestions([]);
       return;
     }
 
     const timer = setTimeout(async () => {
       try {
         setLoadingSuggestions(true);
-        const res = await searchMovies(apiSource, searchQuery.trim(), 1);
-        setSuggestions(res.items ? res.items.slice(0, 6) : []);
+        const [moviesRes, actorsRes] = await Promise.all([
+          searchMovies(apiSource, searchQuery.trim(), 1).catch(() => ({ items: [] })),
+          searchActors(searchQuery.trim()).catch(() => [])
+        ]);
+        setSuggestions(moviesRes.items ? moviesRes.items.slice(0, 6) : []);
+        setActorSuggestions(Array.isArray(actorsRes) ? actorsRes.slice(0, 3) : []);
       } catch (err) {
-        console.error("Error fetching search suggestions:", err);
+        console.error('Error fetching search suggestions:', err);
       } finally {
         setLoadingSuggestions(false);
       }
@@ -75,380 +148,331 @@ const Navbar = ({ apiSource, setApiSource, onOpenSync }) => {
     if (isSearchActive && searchInputRef.current) {
       setTimeout(() => {
         searchInputRef.current?.focus();
-      }, 50);
+      }, 40);
     }
   }, [isSearchActive]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        setIsSearchActive(false);
+        closeSearch();
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setIsSearchActive((prev) => !prev);
+        if (isSearchActive && !isSearchClosing) {
+          closeSearch();
+        } else {
+          openSearch();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [isSearchActive, isSearchClosing]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     if (searchQuery.trim()) {
       navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
-      setIsSearchActive(false);
+      closeSearch();
     }
   };
 
   const handleSuggestionClick = (movie) => {
-    navigate(`/search?q=${encodeURIComponent(movie.name)}`);
-    setIsSearchActive(false);
+    navigate(`/movie/${movie.source || apiSource}/${movie.slug}`);
+    closeSearch();
   };
 
-  const isActive = (path) => {
-    return location.pathname === path ? 'active' : '';
+  const handleClearSearch = () => {
+    setSearchQuery('');
+    setSuggestions([]);
+    setActorSuggestions([]);
+    searchInputRef.current?.focus();
   };
+
+  const handleActorSuggestionClick = (actor) => {
+    navigate(`/actor/${encodeURIComponent(actor.name)}`);
+    closeSearch();
+  };
+
+  const isActive = (path) => location.pathname === path;
 
   return (
     <>
-      {/* Floating Brand Logo (Top Left) */}
-      <div className="top-left-logo" onClick={() => navigate('/')} title="LyangMovie">
-        <img src="/logo.png" alt="LyangMovie" className="brand-logo-img" />
-      </div>
-
-      {/* Floating Capsule Sidebar Menu (Hidden when on Yugioh page) */}
-      {!isYugiohPage && (
-        <nav className="floating-sidebar">
-          {/* Item 1: Trang chủ */}
-          <button 
-            className={`sidebar-item ${isActive('/')}`} 
+      {/* Fixed Editorial Top Header */}
+      <header className={`cinema-header ${isScrolled ? 'scrolled' : ''} ${!isHomePage ? 'solid' : ''}`}>
+        <div className="cinema-header-left">
+          <button
+            className="cinema-brand"
             onClick={() => navigate('/')}
-            title="Trang chủ"
+            title="LyangMovie — Trang chủ"
           >
-            <Home size={22} />
-          </button>
-
-          {/* Item 2: Tìm kiếm */}
-          <button 
-            className={`sidebar-item ${isSearchActive ? 'active' : ''}`} 
-            onClick={() => setIsSearchActive(true)}
-            title="Tìm kiếm (Ctrl+K)"
-          >
-            <Search size={22} />
-          </button>
-
-          {/* Item 3: Khám phá */}
-          <button 
-            className={`sidebar-item ${location.pathname.startsWith('/browse') && !location.pathname.includes('phim-ngan') ? 'active' : ''}`} 
-            onClick={() => navigate('/browse/phim-le')}
-            title="Khám phá"
-          >
-            <Compass size={22} />
-          </button>
-
-          {/* Item 3.5: Phim Ngắn / Short Drama */}
-          <button 
-            className={`sidebar-item ${location.pathname.includes('phim-ngan') ? 'active' : ''}`} 
-            onClick={() => navigate('/browse/phim-ngan')}
-            title="Phim Ngắn (Short Drama)"
-          >
-            <Film size={22} />
-          </button>
-
-          {/* Item 3.6: Yu-Gi-Oh! HTV2 */}
-          <button 
-            className={`sidebar-item yugioh-sidebar-btn ${location.pathname.startsWith('/yugioh') ? 'active' : ''}`} 
-            onClick={() => navigate('/yugioh')}
-            title="🃏 Vua Trò Chơi Yu-Gi-Oh! (224 Tập HTV2)"
-          >
-            <Swords size={22} />
-          </button>
-
-          {/* Item 4: Xem tiếp */}
-          <button 
-            className={`sidebar-item ${isActive('/continue-watching')}`} 
-            onClick={() => navigate('/continue-watching')}
-            title="Xem tiếp (Lịch sử)"
-          >
-            <Clock size={22} />
-          </button>
-
-          {/* Item 5: Yêu thích */}
-          <button 
-            className={`sidebar-item ${isActive('/watchlist')}`} 
-            onClick={() => navigate('/watchlist')}
-            title="Yêu thích"
-          >
-            <Star size={22} />
-          </button>
-        </nav>
-      )}
-
-      {/* Floating Top Right Utilities (Contains Settings & Theme Toggles) */}
-      <div className="top-right-utilities">
-        {/* Sync Button */}
-        <button 
-          onClick={onOpenSync} 
-          className="utility-action-btn"
-          title="Đồng bộ Firebase"
-          style={{ position: 'relative' }}
-        >
-          <Cloud size={18} />
-          <span className="sidebar-badge">1</span>
-        </button>
-
-        {/* API Source Dropdown Trigger Container */}
-        <div className="api-dropdown-container" ref={dropdownRef}>
-          <button 
-            className={`utility-action-btn ${isSourceDropdownOpen ? 'active' : ''}`}
-            onClick={() => setIsSourceDropdownOpen(prev => !prev)}
-            title="Chọn nguồn phim"
-          >
-            <Database size={18} />
-            <span className="source-mini-badge">
-              {apiSource === 'kkphim' ? 'KK' : apiSource === 'vsmov' ? 'VS' : 'NC'}
+            <img src="/logo.png" alt="LyangMovie" className="cinema-brand-logo" />
+            <span className="cinema-brand-name">
+              LYANG<span>MOVIE</span>
             </span>
           </button>
 
-          {isSourceDropdownOpen && (
-            <div className="api-dropdown-menu">
-              <div className="dropdown-header">CHỌN NGUỒN PHIM</div>
-              <button 
-                className={`dropdown-item ${apiSource === 'kkphim' ? 'selected' : ''}`}
-                onClick={() => {
-                  setApiSource('kkphim');
-                  setIsSourceDropdownOpen(false);
-                }}
-              >
-                <span className="source-indicator"></span>
-                <span className="source-label">KKPhim (Mặc định)</span>
-              </button>
-              <button 
-                className={`dropdown-item ${apiSource === 'vsmov' ? 'selected' : ''}`}
-                onClick={() => {
-                  setApiSource('vsmov');
-                  setIsSourceDropdownOpen(false);
-                }}
-              >
-                <span className="source-indicator"></span>
-                <span className="source-label">VSMOV</span>
-              </button>
-              <button 
-                className={`dropdown-item ${apiSource === 'nguonc' ? 'selected' : ''}`}
-                onClick={() => {
-                  setApiSource('nguonc');
-                  setIsSourceDropdownOpen(false);
-                }}
-              >
-                <span className="source-indicator"></span>
-                <span className="source-label">Nguồn C</span>
-              </button>
-            </div>
-          )}
+          <nav className="cinema-nav" aria-label="Điều hướng chính">
+            <button
+              className={`cinema-nav-link ${isActive('/') ? 'active' : ''}`}
+              onClick={() => navigate('/')}
+            >
+              Trang chủ
+            </button>
+            <button
+              className={`cinema-nav-link ${
+                location.pathname.startsWith('/browse') &&
+                !location.pathname.includes('phim-ngan') &&
+                !location.pathname.includes('phim-ai')
+                  ? 'active'
+                  : ''
+              }`}
+              onClick={() => navigate('/browse/phim-le')}
+            >
+              Khám phá
+            </button>
+            <button
+              className={`cinema-nav-link ${
+                location.pathname.includes('phim-ngan') || location.pathname.includes('phim-ai')
+                  ? 'active'
+                  : ''
+              }`}
+              onClick={() => navigate('/browse/phim-ngan')}
+            >
+              Phim ngắn
+            </button>
+            <button
+              className={`cinema-nav-link ${isActive('/continue-watching') ? 'active' : ''}`}
+              onClick={() => navigate('/continue-watching')}
+            >
+              Xem tiếp
+            </button>
+            <button
+              className={`cinema-nav-link ${isActive('/watchlist') ? 'active' : ''}`}
+              onClick={() => navigate('/watchlist')}
+            >
+              Yêu thích
+            </button>
+          </nav>
         </div>
 
-        {/* Light/Dark Theme Switcher */}
-        <button 
-          onClick={toggleTheme} 
-          className="utility-action-btn"
-          title="Đổi giao diện Sáng / Tối"
+        <div className="cinema-header-right">
+          {/* Quick Search Trigger */}
+          <button
+            className="cinema-search-trigger"
+            onClick={openSearch}
+            title="Tìm kiếm phim"
+          >
+            <Search size={15} />
+            <span className="cinema-search-text">Tìm phim...</span>
+          </button>
+
+          {/* Cloud Sync */}
+          <button
+            onClick={onOpenSync}
+            className="cinema-icon-btn"
+            title="Đồng bộ thiết bị"
+          >
+            <Cloud size={16} />
+            <span className="sync-status-dot" />
+          </button>
+
+          {/* Lightbulb Theme Switcher */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className={`cinema-icon-btn lamp-toggle-btn ${theme === 'light' ? 'lamp-on' : 'lamp-off'}`}
+            title={theme === 'dark' ? 'Bật đèn (Giao diện Sáng)' : 'Tắt đèn (Giao diện Tối)'}
+            aria-label={theme === 'dark' ? 'Bật đèn chuyển sang giao diện Sáng' : 'Tắt đèn chuyển sang giao diện Tối'}
+          >
+            <svg
+              className="lamp-svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              {/* Radiating light rays (visible when lamp is ON) */}
+              <g className="lamp-rays">
+                <line x1="12" y1="1.8" x2="12" y2="3.4" />
+                <line x1="4.7" y1="4.7" x2="5.8" y2="5.8" />
+                <line x1="19.3" y1="4.7" x2="18.2" y2="5.8" />
+                <line x1="2.2" y1="11" x2="3.8" y2="11" />
+                <line x1="20.2" y1="11" x2="21.8" y2="11" />
+              </g>
+              {/* Bulb glass */}
+              <path
+                className="lamp-bulb"
+                d="M9 15.2c0-.9-.5-1.7-1.2-2.4A5.2 5.2 0 1 1 16.2 12.8c-.7.7-1.2 1.5-1.2 2.4"
+              />
+              {/* Inner glowing filament */}
+              <path className="lamp-filament" d="M10.4 11.4l1.6 1.5 1.6-1.5" />
+              {/* Screw base */}
+              <line x1="9.5" y1="18" x2="14.5" y2="18" />
+              <line x1="10.3" y1="20.6" x2="13.7" y2="20.6" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      {/* Mobile Bottom Dock */}
+      <nav className="mobile-bottom-dock" aria-label="Điều hướng di động">
+        <button
+          className={`dock-item ${isActive('/') ? 'active' : ''}`}
+          onClick={() => navigate('/')}
         >
-          {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          <Home size={19} />
+          <span>Trang chủ</span>
         </button>
-      </div>
+        <button
+          className={`dock-item ${
+            location.pathname.startsWith('/browse') && !location.pathname.includes('phim-ngan')
+              ? 'active'
+              : ''
+          }`}
+          onClick={() => navigate('/browse/phim-le')}
+        >
+          <Compass size={19} />
+          <span>Khám phá</span>
+        </button>
+        <button
+          className={`dock-item ${location.pathname.includes('phim-ngan') ? 'active' : ''}`}
+          onClick={() => navigate('/browse/phim-ngan')}
+        >
+          <Film size={19} />
+          <span>Phim ngắn</span>
+        </button>
+        <button
+          className={`dock-item ${isActive('/continue-watching') ? 'active' : ''}`}
+          onClick={() => navigate('/continue-watching')}
+        >
+          <Clock size={19} />
+          <span>Xem tiếp</span>
+        </button>
+        <button
+          className={`dock-item ${isActive('/watchlist') ? 'active' : ''}`}
+          onClick={() => navigate('/watchlist')}
+        >
+          <Star size={19} />
+          <span>Yêu thích</span>
+        </button>
+      </nav>
 
-      {/* Mobile Search Toggle Button */}
-      <button 
-        className="mobile-search-toggle"
-        onClick={() => setIsSearchActive(true)}
-        title="Tìm kiếm"
-      >
-        <Search size={22} />
-      </button>
-
-      {/* Mobile Menu Toggle Button (Only visible on mobile via CSS) */}
-      <button 
-        className={`mobile-menu-toggle ${isMobileMenuOpen ? 'active' : ''}`}
-        onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-        title="Menu"
-      >
-        {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-      </button>
-
-      {/* Mobile Menu Drawer Overlay */}
-      {isMobileMenuOpen && (
-        <div className="mobile-menu-drawer-overlay" onClick={() => setIsMobileMenuOpen(false)}>
-          <div className="mobile-menu-drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="mobile-drawer-header">
-              <div className="mobile-drawer-logo" onClick={() => { navigate('/'); setIsMobileMenuOpen(false); }}>
-                <img src="/logo.png" alt="LyangMovie" className="brand-logo-img" />
-                <span className="mobile-drawer-logo-text">LYANGMOVIE</span>
-              </div>
-            </div>
-
-            <div className="mobile-drawer-nav">
-              <button 
-                className={`drawer-nav-item ${isActive('/')}`} 
-                onClick={() => { navigate('/'); setIsMobileMenuOpen(false); }}
-              >
-                <Home size={20} />
-                <span>Trang chủ</span>
-              </button>
-              <button 
-                className={`drawer-nav-item ${isSearchActive ? 'active' : ''}`} 
-                onClick={() => { setIsSearchActive(true); setIsMobileMenuOpen(false); }}
-              >
-                <Search size={20} />
-                <span>Tìm kiếm</span>
-              </button>
-              <button 
-                className={`drawer-nav-item ${location.pathname.startsWith('/browse') ? 'active' : ''}`} 
-                onClick={() => { navigate('/browse/phim-le'); setIsMobileMenuOpen(false); }}
-              >
-                <Compass size={20} />
-                <span>Khám phá</span>
-              </button>
-              <button 
-                className={`drawer-nav-item yugioh-drawer-item ${location.pathname.startsWith('/yugioh') ? 'active' : ''}`} 
-                onClick={() => { navigate('/yugioh'); setIsMobileMenuOpen(false); }}
-              >
-                <Swords size={20} />
-                <span>🃏 Yu-Gi-Oh! HTV2</span>
-              </button>
-              <button 
-                className={`drawer-nav-item ${isActive('/continue-watching')}`} 
-                onClick={() => { navigate('/continue-watching'); setIsMobileMenuOpen(false); }}
-              >
-                <Clock size={20} />
-                <span>Xem tiếp</span>
-              </button>
-              <button 
-                className={`drawer-nav-item ${isActive('/watchlist')}`} 
-                onClick={() => { navigate('/watchlist'); setIsMobileMenuOpen(false); }}
-              >
-                <Star size={20} />
-                <span>Yêu thích</span>
-              </button>
-            </div>
-
-            <div className="mobile-drawer-divider"></div>
-
-            <div className="mobile-drawer-settings">
-              <div className="settings-section-title">CÀI ĐẶT & TIỆN ÍCH</div>
-              
-              {/* Theme Toggle */}
-              <div className="drawer-setting-row">
-                <span className="setting-label">Giao diện: {theme === 'dark' ? 'Tối' : 'Sáng'}</span>
-                <button onClick={toggleTheme} className="drawer-action-btn">
-                  {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-                </button>
-              </div>
-
-              {/* Sync Button */}
-              <div className="drawer-setting-row">
-                <span className="setting-label">Đồng bộ Firebase</span>
-                <button 
-                  onClick={() => { onOpenSync(); setIsMobileMenuOpen(false); }} 
-                  className="drawer-action-btn sync-btn"
-                >
-                  <Cloud size={18} />
-                  <span className="btn-badge">1</span>
-                </button>
-              </div>
-
-              {/* Movie Source selection */}
-              <div className="drawer-setting-row source-selection">
-                <span className="setting-label">Nguồn phim</span>
-                <div className="drawer-source-buttons">
-                  <button 
-                    className={`source-chip ${apiSource === 'kkphim' ? 'active' : ''}`}
-                    onClick={() => setApiSource('kkphim')}
-                  >
-                    KKPhim
-                  </button>
-                  <button 
-                    className={`source-chip ${apiSource === 'vsmov' ? 'active' : ''}`}
-                    onClick={() => setApiSource('vsmov')}
-                  >
-                    VSMOV
-                  </button>
-                  <button 
-                    className={`source-chip ${apiSource === 'nguonc' ? 'active' : ''}`}
-                    onClick={() => setApiSource('nguonc')}
-                  >
-                    Nguồn C
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Centered Modal Overlay Search (Command Palette) */}
+      {/* Luxury Command Palette Search Overlay */}
       {isSearchActive && (
-        <div 
-          className="navbar-search-overlay" 
+        <div
+          className={`navbar-search-overlay ${isSearchClosing ? 'closing' : ''}`}
           onClick={(e) => {
             if (e.target === e.currentTarget) {
-              setIsSearchActive(false);
+              closeSearch();
             }
           }}
         >
           <div className="search-overlay-content">
             <form onSubmit={handleSearchSubmit} className="search-overlay-form">
-              <Search size={22} className="search-overlay-icon" />
+              <Search size={20} className="search-overlay-icon" />
               <input
                 ref={searchInputRef}
                 type="text"
-                placeholder="Nhập tên phim, thể loại (Esc để đóng)..."
+                placeholder="Tìm kiếm tên phim, diễn viên, anime..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
-              {loadingSuggestions && (
-                <Loader2 size={20} className="search-spinner" style={{ color: 'var(--brand-green)' }} />
+              {loadingSuggestions && <Loader2 size={18} className="search-spinner" />}
+              {searchQuery.length > 0 && (
+                <button
+                  type="button"
+                  className="search-clear-btn"
+                  onClick={handleClearSearch}
+                  title="Xóa từ khóa"
+                >
+                  Xóa
+                </button>
               )}
-              <button 
-                type="button" 
-                className="search-overlay-close" 
-                onClick={() => setIsSearchActive(false)}
+              <span className="search-actions-divider" />
+              <button
+                type="button"
+                className="search-overlay-close"
+                onClick={closeSearch}
                 title="Đóng tìm kiếm"
               >
-                <X size={20} />
+                <X size={16} />
               </button>
             </form>
 
-            {suggestions.length > 0 && (
+            {(actorSuggestions.length > 0 || suggestions.length > 0) && (
               <div className="search-suggestions-list">
-                <div className="suggestions-header">GỢI Ý TÌM KIẾM ({suggestions.length})</div>
-                {suggestions.map((movie) => (
-                  <div 
-                    key={movie.id} 
-                    className="suggestion-item"
-                    onClick={() => handleSuggestionClick(movie)}
-                  >
-                    <div className="suggestion-poster">
-                      <img 
-                        src={movie.posterUrl || movie.thumbUrl} 
-                        alt={movie.name} 
-                        onError={(e) => {
-                          e.target.src = 'https://placehold.co/100x150?text=No+Poster';
-                        }}
-                      />
-                    </div>
-                    <div className="suggestion-info">
-                      <div className="suggestion-name">{movie.name}</div>
-                      <div className="suggestion-meta">
-                        <span className="suggestion-year">{movie.year || 'N/A'}</span>
-                        {movie.quality && <span className="suggestion-badge">{movie.quality}</span>}
-                        {movie.lang && <span className="suggestion-badge lang">{movie.lang}</span>}
-                      </div>
+                {actorSuggestions.length > 0 && (
+                  <div className="search-actors-block">
+                    <div className="suggestions-header">DIỄN VIÊN ({actorSuggestions.length})</div>
+                    <div className="search-actors-row">
+                      {actorSuggestions.map((actor) => (
+                        <button
+                          key={actor.id}
+                          type="button"
+                          className="actor-suggestion-pill"
+                          onClick={() => handleActorSuggestionClick(actor)}
+                        >
+                          <div className="actor-sug-avatar">
+                            {actor.image ? (
+                              <img src={actor.image} alt={actor.name} />
+                            ) : (
+                              <User size={14} />
+                            )}
+                          </div>
+                          <div className="actor-sug-text">
+                            <span className="actor-sug-name">{actor.name}</span>
+                            {actor.country && (
+                              <span className="actor-sug-sub">{actor.country}</span>
+                            )}
+                          </div>
+                        </button>
+                      ))}
                     </div>
                   </div>
-                ))}
+                )}
+
+                {suggestions.length > 0 && (
+                  <>
+                    <div className="suggestions-header">GỢI Ý PHIM ({suggestions.length})</div>
+                    {suggestions.map((movie) => (
+                      <div
+                        key={movie.id || movie.slug}
+                        className="suggestion-item"
+                        onClick={() => handleSuggestionClick(movie)}
+                      >
+                        <div className="suggestion-poster">
+                          <img
+                            src={movie.posterUrl || movie.thumbUrl}
+                            alt={movie.name}
+                            onError={(e) => {
+                              e.target.src = 'https://placehold.co/100x150?text=No+Poster';
+                            }}
+                          />
+                        </div>
+                        <div className="suggestion-info">
+                          <div className="suggestion-name">{movie.name}</div>
+                          <div className="suggestion-meta">
+                            <span>{movie.year || 'N/A'}</span>
+                            {movie.quality && <span className="suggestion-badge">{movie.quality}</span>}
+                            {movie.lang && <span className="suggestion-badge lang">{movie.lang}</span>}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </>
+                )}
               </div>
             )}
+
+            <div className="search-overlay-footer">
+              <span>Nhấn Enter để xem tất cả kết quả</span>
+              <span>ESC để đóng</span>
+            </div>
           </div>
         </div>
       )}

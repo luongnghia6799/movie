@@ -2,15 +2,16 @@ import React, { useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import MovieCard from './MovieCard';
 
-const MovieRow = ({ title, movies, onMovieSelect }) => {
+const MovieRow = ({ title, eyebrow, movies, onMovieSelect }) => {
   const rowRef = useRef(null);
 
   const handleScroll = (direction) => {
     if (rowRef.current) {
       const { scrollLeft, clientWidth } = rowRef.current;
-      const scrollTo = direction === 'left'
-        ? scrollLeft - clientWidth * 0.75
-        : scrollLeft + clientWidth * 0.75;
+      const scrollTo =
+        direction === 'left'
+          ? scrollLeft - clientWidth * 0.78
+          : scrollLeft + clientWidth * 0.78;
       rowRef.current.scrollTo({ left: scrollTo, behavior: 'smooth' });
     }
   };
@@ -18,39 +19,43 @@ const MovieRow = ({ title, movies, onMovieSelect }) => {
   if (!movies || movies.length === 0) return null;
 
   return (
-    <div className="movie-section-premium">
+    <section className="movie-section-premium">
       <div className="section-header-premium">
-        <h2 className="section-title-premium">{title}</h2>
+        <div className="section-header-left">
+          {eyebrow && <span className="section-eyebrow">{eyebrow}</span>}
+          <h2 className="section-title-premium">{title}</h2>
+        </div>
+
+        <div className="section-row-controls">
+          <button
+            className="btn-scroll-inline"
+            onClick={() => handleScroll('left')}
+            aria-label="Cuộn sang trái"
+          >
+            <ChevronLeft size={18} />
+          </button>
+          <button
+            className="btn-scroll-inline"
+            onClick={() => handleScroll('right')}
+            aria-label="Cuộn sang phải"
+          >
+            <ChevronRight size={18} />
+          </button>
+        </div>
       </div>
 
       <div className="movie-row-wrapper">
-        <button
-          className="btn-scroll-premium left"
-          onClick={() => handleScroll('left')}
-          aria-label="Cuộn sang trái"
-        >
-          <ChevronLeft size={24} />
-        </button>
-
         <div className="row-container-premium" ref={rowRef}>
           {movies.map((movie) => (
             <MovieCard
-              key={movie.id || movie.slug}
+              key={`${movie.source || 'default'}-${movie.id || movie.slug}`}
               movie={movie}
               onClick={() => onMovieSelect(movie)}
             />
           ))}
         </div>
-
-        <button
-          className="btn-scroll-premium right"
-          onClick={() => handleScroll('right')}
-          aria-label="Cuộn sang phải"
-        >
-          <ChevronRight size={24} />
-        </button>
       </div>
-    </div>
+    </section>
   );
 };
 

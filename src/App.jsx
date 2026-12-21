@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Home from './pages/Home';
 import Browse from './pages/Browse';
@@ -8,8 +8,10 @@ import Watchlist from './pages/Watchlist';
 import ContinueWatching from './pages/ContinueWatching';
 import MovieDetail from './pages/MovieDetail';
 import Yugioh from './pages/Yugioh';
+import Actor from './pages/Actor';
 import SyncModal from './components/SyncModal';
 import CustomCursor from './components/CustomCursor';
+import ScrollToTopProgress from './components/ScrollToTopProgress';
 import { 
   generateSyncCode, 
   saveUserData, 
@@ -18,6 +20,14 @@ import {
   isFirebaseValid,
   onAuthChange
 } from './services/firebase';
+
+const ScrollToTopOnRoute = () => {
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [pathname, search]);
+  return null;
+};
 
 const areListsEqual = (arr1, arr2) => {
   if (arr1 === arr2) return true;
@@ -40,9 +50,10 @@ function App() {
 
 
 
-  // Global state for selected movie API source (ophim, kkphim, or nguonc)
+  // Global API source locked to KKPhim
   const [apiSource, setApiSource] = useState(() => {
-    return localStorage.getItem('apiSource') || 'kkphim';
+    localStorage.setItem('apiSource', 'kkphim');
+    return 'kkphim';
   });
 
   // Unique Sync Code for Firebase database sync
@@ -69,15 +80,14 @@ function App() {
         localStorage.setItem('syncCode', user.uid);
         setSyncCode(user.uid);
         
-        // Read current local storage lists directly to avoid stale closures
+        // Cloud is source of truth for existing accounts; only seed if brand new cloud doc
         const currentLocalWatchlist = JSON.parse(localStorage.getItem('watchlist') || '[]');
         const currentLocalHistory = JSON.parse(localStorage.getItem('watchHistory') || '[]');
         
-        // Merge current local storage lists to account Firestore doc
-        mergeLocalDataToFirebase(user.uid, currentLocalWatchlist, currentLocalHistory).then((merged) => {
-          if (merged) {
-            setWatchlist(merged.watchlist);
-            setWatchHistory(merged.watchHistory);
+        mergeLocalDataToFirebase(user.uid, currentLocalWatchlist, currentLocalHistory).then((cloudData) => {
+          if (cloudData) {
+            setWatchlist(cloudData.watchlist);
+            setWatchHistory(cloudData.watchHistory);
           }
         });
       } else {
@@ -144,33 +154,22 @@ function App() {
         quality: "FHD",
         lang: "Vietsub",
         source: "kkphim"
-      },
-      {
-        id: "bleach",
-        name: "Bleach",
-        originName: "Bleach (2004)",
-        slug: "bleach",
-        posterUrl: "https://img.ophim.live/uploads/movies/bleach-poster.jpg",
-        thumbUrl: "https://img.ophim.live/uploads/movies/bleach-thumb.jpg",
-        year: 2004,
-        quality: "HD",
-        lang: "Vietsub",
-        source: "ophim"
       }
     ];
 
     try {
       const saved = localStorage.getItem('watchlist');
-      const parsed = saved ? JSON.parse(saved) : [];
-      // Clean up old live action version
-      const merged = parsed.filter(item => !(item.slug === 'su-menh-than-chet' && item.source === 'kkphim'));
-      DEFAULT_PINNED.forEach(pinned => {
-        const exists = merged.some(item => item.slug === pinned.slug && item.source === pinned.source);
-        if (!exists) {
-          merged.push(pinned);
-        }
-      });
-      return merged;
+      if (saved === null) {
+        return DEFAULT_PINNED;
+      }
+      const parsed = JSON.parse(saved);
+      if (!Array.isArray(parsed)) return DEFAULT_PINNED;
+      // Clean up old broken entries only (never re-inject deleted DEFAULT_PINNED items!)
+      return parsed.filter(
+        item =>
+          !(item.slug === 'su-menh-than-chet' && item.source === 'kkphim') &&
+          !(item.slug === 'bleach' && item.source === 'ophim')
+      );
     } catch {
       return DEFAULT_PINNED;
     }
@@ -190,6 +189,17 @@ function App() {
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme') || 'dark';
     document.documentElement.setAttribute('data-theme', savedTheme);
+  }, []);
+
+  // Disable native Windows / browser right-click context menu globally (except inside text inputs)
+  useEffect(() => {
+    const handleContextMenu = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      e.preventDefault();
+    };
+    window.addEventListener('contextmenu', handleContextMenu);
+    return () => window.removeEventListener('contextmenu', handleContextMenu);
   }, []);
 
   // Subscribe to real-time database updates from Firestore
@@ -267,49 +277,59 @@ function App() {
     localStorage.setItem('apiSource', apiSource);
   }, [apiSource]);
 
-  // Ref to always hold the latest syncCode without triggering effects
+  // Refs to always hold the latest state without triggering stale Firestore overwrites
   const syncCodeRef = React.useRef(syncCode);
+  const watchlistRef = React.useRef(watchlist);
+  const watchHistoryRef = React.useRef(watchHistory);
+
   useEffect(() => {
     syncCodeRef.current = syncCode;
   }, [syncCode]);
 
-  // Persist watchlist & watchHistory changes together to prevent race condition write overrides
+  // Persist to localStorage only (NEVER auto-write to Firestore on mount or onSnapshot receive!)
   useEffect(() => {
+    watchlistRef.current = watchlist;
     localStorage.setItem('watchlist', JSON.stringify(watchlist));
+  }, [watchlist]);
+
+  useEffect(() => {
+    watchHistoryRef.current = watchHistory;
     localStorage.setItem('watchHistory', JSON.stringify(watchHistory));
+  }, [watchHistory]);
+
+  const pushToCloud = useCallback((nextWatchlist, nextHistory) => {
     if (isFirebaseValid && syncCodeRef.current) {
-      saveUserData(syncCodeRef.current, watchlist, watchHistory);
+      saveUserData(syncCodeRef.current, nextWatchlist, nextHistory);
     }
-  }, [watchlist, watchHistory]);
+  }, []);
 
-
-  // Toggle movie in Favorites list
+  // Toggle movie in Favorites list (explicit user action -> sync to Cloud)
   const toggleWatchlist = useCallback((movie) => {
     setWatchlist((prev) => {
       const exists = prev.some(item => item.slug === movie.slug && item.source === movie.source);
-      if (exists) {
-        return prev.filter(item => !(item.slug === movie.slug && item.source === movie.source));
-      } else {
-        return [
-          {
-            id: movie.id,
-            name: movie.name,
-            originName: movie.originName || movie.original_name || '',
-            slug: movie.slug,
-            posterUrl: movie.posterUrl,
-            thumbUrl: movie.thumbUrl,
-            year: movie.year,
-            quality: movie.quality,
-            lang: movie.lang || movie.language || 'Vietsub',
-            source: movie.source
-          },
-          ...prev
-        ];
-      }
+      const next = exists
+        ? prev.filter(item => !(item.slug === movie.slug && item.source === movie.source))
+        : [
+            {
+              id: movie.id,
+              name: movie.name,
+              originName: movie.originName || movie.original_name || '',
+              slug: movie.slug,
+              posterUrl: movie.posterUrl,
+              thumbUrl: movie.thumbUrl,
+              year: movie.year,
+              quality: movie.quality,
+              lang: movie.lang || movie.language || 'Vietsub',
+              source: movie.source
+            },
+            ...prev
+          ];
+      pushToCloud(next, watchHistoryRef.current);
+      return next;
     });
-  }, []);
+  }, [pushToCloud]);
 
-  // Add or update movie in Continue Watching list
+  // Add or update movie in Continue Watching list (explicit user action -> sync to Cloud)
   const onWatchEpisode = useCallback((movie, episode, serverName) => {
     if (!movie) return;
 
@@ -355,14 +375,20 @@ function App() {
         lastEpisodeSlug: lastEpisodeSlug
       };
 
-      return [newEntry, ...filtered].slice(0, 20);
+      const next = [newEntry, ...filtered].slice(0, 20);
+      pushToCloud(watchlistRef.current, next);
+      return next;
     });
-  }, []);
+  }, [pushToCloud]);
 
-  // Remove movie from Continue Watching list
+  // Remove movie from Continue Watching list (explicit user action -> sync to Cloud)
   const removeFromWatchHistory = useCallback((slug, source) => {
-    setWatchHistory((prev) => prev.filter(item => !(item.slug === slug && item.source === source)));
-  }, []);
+    setWatchHistory((prev) => {
+      const next = prev.filter(item => !(item.slug === slug && item.source === source));
+      pushToCloud(watchlistRef.current, next);
+      return next;
+    });
+  }, [pushToCloud]);
 
   const [showSplash, setShowSplash] = useState(true);
   const [fadeSplash, setFadeSplash] = useState(false);
@@ -370,10 +396,10 @@ function App() {
   useEffect(() => {
     const fadeTimer = setTimeout(() => {
       setFadeSplash(true);
-    }, 2000);
+    }, 1150);
     const removeTimer = setTimeout(() => {
       setShowSplash(false);
-    }, 2600);
+    }, 1700);
     return () => {
       clearTimeout(fadeTimer);
       clearTimeout(removeTimer);
@@ -400,7 +426,7 @@ function App() {
               <img src="/logo.png" alt="LyangMovie Logo" className="splash-logo" />
             </div>
             <h1 className="splash-title">LYANGMOVIE</h1>
-            <p className="splash-subtitle">Trải nghiệm điện ảnh đỉnh cao</p>
+            <p className="splash-subtitle">Curated Cinema Experience</p>
             <div className="splash-loader-bar">
               <div className="splash-loader-progress"></div>
             </div>
@@ -408,8 +434,8 @@ function App() {
         </div>
       )}
       <Router>
+        <ScrollToTopOnRoute />
         <div className="app-container">
-        <CustomCursor />
         <Navbar 
           apiSource={apiSource} 
           setApiSource={setApiSource} 
@@ -472,6 +498,7 @@ function App() {
               element={
                 <Watchlist
                   watchlist={watchlist}
+                  toggleWatchlist={toggleWatchlist}
                   apiSource={apiSource}
                 />
               }
@@ -487,6 +514,10 @@ function App() {
                   apiSource={apiSource}
                 />
               }
+            />
+            <Route
+              path="/actor/:actorName"
+              element={<Actor />}
             />
             <Route
               path="/yugioh"
@@ -523,6 +554,8 @@ function App() {
             onClose={() => setIsSyncOpen(false)}
           />
         )}
+
+        <ScrollToTopProgress />
       </div>
     </Router>
     </>

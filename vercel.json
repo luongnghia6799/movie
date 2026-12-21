@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/phimngan/:path*",
+      "destination": "https://api.phimnganapi.com/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

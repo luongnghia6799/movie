@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import MovieCard from '../components/MovieCard';
+import CustomSelect from '../components/CustomSelect';
 import { fetchMoviesByCategory } from '../services/api';
 
 const GENRES = [
   { name: 'Tất cả thể loại', slug: 'all' },
-  { name: 'Short Drama / Phim Ngắn', slug: 'short-drama' },
   { name: 'Hành Động', slug: 'hanh-dong' },
   { name: 'Cổ Trang', slug: 'co-trang' },
   { name: 'Hoạt Hình', slug: 'hoat-hinh' },
@@ -17,6 +17,27 @@ const GENRES = [
   { name: 'Hình Sự', slug: 'hinh-su' },
   { name: 'Võ Thuật', slug: 'vo-thuat' },
   { name: 'Phiêu Lưu', slug: 'phieu-luu' }
+];
+
+const SHORT_DRAMA_GENRES = [
+  { name: 'Tất cả thể loại', slug: 'all' },
+  { name: 'Phim AI', slug: 'Phim AI' },
+  { name: 'Ngôn Tình', slug: 'Ngôn Tình' },
+  { name: 'Đô Thị', slug: 'Đô Thị' },
+  { name: 'Cổ Trang', slug: 'Cổ Trang' },
+  { name: 'Hành Động', slug: 'Hành Động' },
+  { name: 'Huyền Huyễn', slug: 'Huyền Huyễn' },
+  { name: 'Tâm Lý', slug: 'Tâm Lý' },
+  { name: 'Hài', slug: 'Hài' },
+  { name: 'Trọng Sinh', slug: 'Trọng Sinh' },
+  { name: 'Xuyên Không', slug: 'Xuyên Không' },
+  { name: 'Báo Thù', slug: 'Báo Thù' },
+  { name: 'Sảng Văn', slug: 'Sảng Văn' },
+  { name: 'Tổng Tài', slug: 'Tổng Tài' },
+  { name: 'Cung Đấu', slug: 'Cung Đấu' },
+  { name: 'Nữ Cường', slug: 'Nữ Cường' },
+  { name: 'Tiên Hiệp', slug: 'Tiên Hiệp' },
+  { name: 'Kinh Dị', slug: 'Kinh Dị' }
 ];
 
 const YEARS = ['Tất cả năm', '2026', '2025', '2024', '2023', '2022', '2021', '2020', '2019', '2018', '2017', '2016', '2015', '2014', '2013', '2012', '2011', '2010'];
@@ -39,21 +60,26 @@ const Browse = ({ apiSource, watchlist = [], watchHistory = [], toggleWatchlist,
     setSelectedYear('Tất cả năm');
   }, [categorySlug]);
 
+  const isShortDrama =
+    categorySlug === 'phim-ngan' ||
+    categorySlug === 'short-drama' ||
+    categorySlug === 'phim-ai';
+  const effectiveSource = isShortDrama ? 'phimngan' : apiSource;
+
   useEffect(() => {
     let active = true;
-
-    // NguonC does not support 'hoat-hinh' directly at '/danh-sach/hoat-hinh'.
-    // If user is on nguonc and hoat-hinh is requested, redirect to home or fall back gracefully.
-    if (apiSource === 'nguonc' && categorySlug === 'hoat-hinh') {
-      navigate('/');
-      return;
-    }
 
     const loadCategoryData = async () => {
       try {
         setLoading(true);
         setError(null);
-        const data = await fetchMoviesByCategory(apiSource, categorySlug, page, selectedGenre, selectedYear);
+        const data = await fetchMoviesByCategory(
+          effectiveSource,
+          categorySlug,
+          page,
+          selectedGenre,
+          selectedYear
+        );
         if (active) {
           setMovies(data.items);
           setTotalPages(data.pagination.totalPages || 100);
@@ -71,7 +97,7 @@ const Browse = ({ apiSource, watchlist = [], watchHistory = [], toggleWatchlist,
     return () => {
       active = false;
     };
-  }, [apiSource, categorySlug, page, selectedGenre, selectedYear, navigate]);
+  }, [effectiveSource, categorySlug, page, selectedGenre, selectedYear, navigate]);
 
   const getTitle = () => {
     switch (categorySlug) {
@@ -111,6 +137,7 @@ const Browse = ({ apiSource, watchlist = [], watchHistory = [], toggleWatchlist,
     <div className="page-wrapper fade-in">
       <div className="page-header-premium">
         <div>
+          <span className="page-eyebrow">Thư viện điện ảnh</span>
           <div className="browse-header-navigation">
             <button 
               className={`browse-nav-title ${categorySlug === 'phim-le' ? 'active' : ''}`}
@@ -141,52 +168,56 @@ const Browse = ({ apiSource, watchlist = [], watchHistory = [], toggleWatchlist,
                 >
                   Phim Ngắn
                 </button>
+                <span className="browse-nav-separator">/</span>
+                <button 
+                  className={`browse-nav-title ${categorySlug === 'phim-ai' ? 'active' : ''}`}
+                  onClick={() => navigate('/browse/phim-ai')}
+                >
+                  Phim AI
+                </button>
               </>
             )}
           </div>
           
           <p className="page-subtitle">
-            Khám phá danh sách phim cập nhật liên tục từ nguồn{' '}
-            <span className="source-highlight-text">
-              {apiSource.toUpperCase()}
-            </span>
+            Khám phá tuyển tập phim chất lượng cao được cập nhật liên tục mỗi ngày.
           </p>
         </div>
 
         {/* Filter Controls Row */}
-        {apiSource !== 'nguonc' && (
+        {apiSource !== 'nguonc' && categorySlug !== 'phim-ai' && (
           <div className="premium-filter-bar">
             {/* Genre selector */}
             <div className="premium-filter-group">
               <span className="filter-label">THỂ LOẠI</span>
-              <select
+              <CustomSelect
+                options={isShortDrama ? SHORT_DRAMA_GENRES : GENRES}
                 value={selectedGenre}
-                onChange={(e) => setSelectedGenre(e.target.value)}
-                className="premium-select"
-              >
-                {GENRES.map(g => (
-                  <option key={g.slug} value={g.slug}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => {
+                  setPage(1);
+                  setSelectedGenre(val);
+                }}
+                minWidth="210px"
+                ariaLabel="Chọn thể loại"
+              />
             </div>
 
-            {/* Year selector */}
-            <div className="premium-filter-group">
-              <span className="filter-label">NĂM SẢN XUẤT</span>
-              <select
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(e.target.value)}
-                className="premium-select"
-              >
-                {YEARS.map(yr => (
-                  <option key={yr} value={yr}>
-                    {yr}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* Year selector (for KKPhim categories) */}
+            {!isShortDrama && (
+              <div className="premium-filter-group">
+                <span className="filter-label">NĂM SẢN XUẤT</span>
+                <CustomSelect
+                  options={YEARS}
+                  value={selectedYear}
+                  onChange={(val) => {
+                    setPage(1);
+                    setSelectedYear(val);
+                  }}
+                  minWidth="165px"
+                  ariaLabel="Chọn năm sản xuất"
+                />
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -201,7 +232,7 @@ const Browse = ({ apiSource, watchlist = [], watchHistory = [], toggleWatchlist,
             <MovieCard
               key={movie.id}
               movie={movie}
-              onClick={() => navigate(`/movie/${movie.source || apiSource}/${movie.slug}`)}
+              onClick={() => navigate(`/movie/${movie.source || effectiveSource}/${movie.slug}`)}
             />
           ))}
         </div>

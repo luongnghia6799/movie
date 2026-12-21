@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Play, Plus, Check } from 'lucide-react';
-import { fetchMovieDetails, searchMovies } from '../services/api';
+import { ArrowLeft, Play, Plus, Check, Clock, Calendar, LayoutGrid, Rows3, X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
+import { fetchMovieDetails, searchMovies, fetchEpisodePreview, fetchShowEpisodesMap } from '../services/api';
 import CustomPlayer from '../components/CustomPlayer';
 import MovieCard from '../components/MovieCard';
+import CustomSelect from '../components/CustomSelect';
 
 // Arc constants for One Piece and Naruto
 const ONE_PIECE_ARCS = [
@@ -63,7 +65,9 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
   const navigate = useNavigate();
 
   const movieSource = routeSource || apiSource || 'kkphim';
-  const [currentSource, setCurrentSource] = useState(movieSource);
+  const normalizeAllowedSource = (src) =>
+    src === 'phimngan' || src === 'vsmov' ? src : 'kkphim';
+  const [currentSource, setCurrentSource] = useState(normalizeAllowedSource(movieSource));
 
   const [loading, setLoading] = useState(true);
   const [details, setDetails] = useState(null);
@@ -73,11 +77,157 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
   const [relatedMovies, setRelatedMovies] = useState([]);
   const [shouldScroll, setShouldScroll] = useState(false);
   const [resumeDialog, setResumeDialog] = useState(null);
+  const [epPreview, setEpPreview] = useState(null);
+  const [touchPreview, setTouchPreview] = useState(null); // { ep, originalIdx, data, loading, savedTime }
+  const [showAllActors, setShowAllActors] = useState(false);
+  const [episodeViewMode, setEpisodeViewMode] = useState(
+    () => localStorage.getItem('episodeViewMode') || 'compact'
+  );
+  const [showEpisodesMap, setShowEpisodesMap] = useState({});
+  const previewTimerRef = useRef(null);
+  const longPressTimerRef = useRef(null);
+  const longPressTriggeredRef = useRef(false);
+  const previewReqIdRef = useRef(0);
+  const epCardsRowRef = useRef(null);
+
+  const handleScrollEpisodeCards = (direction) => {
+    if (!epCardsRowRef.current) return;
+    const { scrollLeft, clientWidth } = epCardsRowRef.current;
+    const delta = Math.max(clientWidth * 0.78, 300);
+    epCardsRowRef.current.scrollTo({
+      left: direction === 'left' ? scrollLeft - delta : scrollLeft + delta,
+      behavior: 'smooth'
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    };
+  }, []);
+
+  const isAnimeMovie = Boolean(
+    details?.category?.some((c) => /hoạt hình|anime/i.test(c)) ||
+      details?.type === 'hoathinh'
+  );
+
+  // Batch load episode thumbnails & titles when switching to Cards Preview mode
+  useEffect(() => {
+    if (!details || episodeViewMode !== 'cards') return;
+    let active = true;
+    fetchShowEpisodesMap({
+      title: details.name,
+      originTitle: details.originName,
+      year: details.year,
+      isAnime: isAnimeMovie
+    }).then((map) => {
+      if (active) setShowEpisodesMap(map || {});
+    });
+    return () => {
+      active = false;
+    };
+  }, [details, episodeViewMode, isAnimeMovie]);
+
+  const toggleEpisodeViewMode = (mode) => {
+    setEpisodeViewMode(mode);
+    localStorage.setItem('episodeViewMode', mode);
+    handleEpisodeMouseLeave();
+  };
+
+  const getSavedEpisodeTime = (ep) => {
+    if (!details || !ep) return 0;
+    const epStorageKey =
+      details.name && ep.name
+        ? `watch-progress:${details.name}:${ep.name}`
+        : `watch-progress:${ep.linkM3u8?.split('?')[0]}`;
+    const savedRaw = localStorage.getItem(epStorageKey);
+    const savedTime = savedRaw ? parseFloat(savedRaw) : 0;
+    return savedTime > 10 ? savedTime : 0;
+  };
+
+  const handleEpisodeTouchStart = (ep, originalIdx) => {
+    longPressTriggeredRef.current = false;
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = setTimeout(async () => {
+      longPressTriggeredRef.current = true;
+      const savedTime = getSavedEpisodeTime(ep);
+      setTouchPreview({ ep, originalIdx, data: null, loading: true, savedTime });
+
+      const data = await fetchEpisodePreview({
+        title: details?.name,
+        originTitle: details?.originName,
+        year: details?.year,
+        isAnime: isAnimeMovie,
+        episodeName: ep.name
+      });
+      setTouchPreview((prev) =>
+        prev && prev.originalIdx === originalIdx ? { ...prev, data, loading: false } : prev
+      );
+    }, 360);
+  };
+
+  const handleEpisodeTouchEnd = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handleEpisodeMouseEnter = (e, ep) => {
+    if (!details) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+
+    previewTimerRef.current = setTimeout(async () => {
+      const reqId = ++previewReqIdRef.current;
+      const epStorageKey =
+        details.name && ep.name
+          ? `watch-progress:${details.name}:${ep.name}`
+          : `watch-progress:${ep.linkM3u8?.split('?')[0]}`;
+      const savedRaw = localStorage.getItem(epStorageKey);
+      const savedTime = savedRaw ? parseFloat(savedRaw) : 0;
+
+      setEpPreview({
+        ep,
+        rect: {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          width: rect.width
+        },
+        data: null,
+        loading: true,
+        savedTime: savedTime > 10 ? savedTime : 0
+      });
+
+      const data = await fetchEpisodePreview({
+        title: details.name,
+        originTitle: details.originName,
+        year: details.year,
+        isAnime: isAnimeMovie,
+        episodeName: ep.name
+      });
+
+      if (previewReqIdRef.current === reqId) {
+        setEpPreview((prev) => (prev ? { ...prev, data, loading: false } : null));
+      }
+    }, 150);
+  };
+
+  const handleEpisodeMouseLeave = () => {
+    if (previewTimerRef.current) {
+      clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+    previewReqIdRef.current += 1;
+    setEpPreview(null);
+  };
 
   const playerRef = useRef(null);
 
   useEffect(() => {
-    setCurrentSource(movieSource);
+    setCurrentSource(normalizeAllowedSource(movieSource));
   }, [slug, movieSource]);
 
   const isInWatchlist = details && watchlist.some(item => item.slug === details.slug && item.source === currentSource);
@@ -92,6 +242,7 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
     // Reset all player and detail states immediately to stop old video and show loading screen
     setDetails(null);
     setActiveEpisodeIdx(-1);
+    setShowAllActors(false);
     setActiveServerIdx(0);
     setRelatedMovies([]);
 
@@ -129,42 +280,7 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
             }
           }
 
-          // If still no data, fallback to other sources
-          if (!data) {
-            console.warn(`[API Fail] Keyword search also failed. Trying fallback sources...`);
-            const fallbacks = ['kkphim', 'vsmov', 'nguonc'].filter(s => s !== currentSource);
-            for (const fallback of fallbacks) {
-              try {
-                // First try direct slug
-                try {
-                  data = await fetchMovieDetails(fallback, slug);
-                  activeSource = fallback;
-                  activeSlug = slug;
-                  break;
-                } catch (fallbackDirectErr) {
-                  // If direct slug fails, try search on fallback source
-                  if (prevName) {
-                    const searchResult = await searchMovies(fallback, prevName, 1);
-                    if (searchResult && searchResult.items && searchResult.items.length > 0) {
-                      const bestMatch = searchResult.items.find(
-                        item => item.name.toLowerCase() === prevName.toLowerCase() || 
-                                (item.originName && prevOriginName && item.originName.toLowerCase() === prevOriginName.toLowerCase())
-                      ) || searchResult.items[0];
-                      
-                      if (bestMatch) {
-                        data = await fetchMovieDetails(fallback, bestMatch.slug);
-                        activeSource = fallback;
-                        activeSlug = bestMatch.slug;
-                        break;
-                      }
-                    }
-                  }
-                }
-              } catch (fallbackErr) {
-                console.warn(`[API Fail] Fallback source "${fallback}" also failed.`);
-              }
-            }
-          }
+          // KKPhim only (no multi-source fallback)
         }
 
         if (!data) {
@@ -267,6 +383,15 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
         });
         return;
       }
+    }
+
+    // For PhimNganAPI, open the official player directly in a new tab to avoid embed domain lock
+    if (details?.source === 'phimngan' && ep?.linkEmbed) {
+      if (onWatchEpisode) {
+        onWatchEpisode(details, ep, details.servers[serverIdx]?.serverName || 'Vietsub');
+      }
+      window.open(ep.linkEmbed, '_blank', 'noopener,noreferrer');
+      return;
     }
 
     // Play from beginning
@@ -375,6 +500,79 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
     }
   }, [activeServerIdx, details, activeEpisodeIdx, groupTabs.length]);
 
+  const isSingleMovie = Boolean(
+    episodes.length === 1 &&
+      (details?.type === 'single' ||
+        /^(full|tập full|hd|fhd|vietsub|thuyết minh|lồng tiếng)$/i.test(
+          (episodes[0]?.name || '').trim()
+        ))
+  );
+
+  const isPlaying = activeEpisodeIdx !== -1 && details?.servers[activeServerIdx]?.episodes[activeEpisodeIdx];
+
+  const renderCreditsCard = (inHero = false) => (
+    <div className={`metadata-card-premium ${inHero ? 'in-hero' : ''}`}>
+      <span className="panel-eyebrow">Hồ sơ tác phẩm</span>
+      <h4 className="metadata-card-title">Thông tin chi tiết</h4>
+
+      <div className="metadata-items-list">
+        {details.director && details.director.length > 0 && (
+          <div className="metadata-item">
+            <span className="meta-item-label">Đạo diễn</span>
+            <span className="meta-item-value meta-director">{details.director.join(', ')}</span>
+          </div>
+        )}
+        {details.actor && details.actor.length > 0 && (
+          <div className="metadata-item">
+            <span className="meta-item-label">Diễn viên</span>
+            <div className="actor-chips-list">
+              {(showAllActors ? details.actor : details.actor.slice(0, 8)).map((actorName) => (
+                <button
+                  key={actorName}
+                  type="button"
+                  className="actor-chip"
+                  onClick={() => navigate(`/actor/${encodeURIComponent(actorName.trim())}`)}
+                  title={`Xem các phim của ${actorName}`}
+                >
+                  {actorName}
+                </button>
+              ))}
+              {details.actor.length > 8 && (
+                <button
+                  type="button"
+                  className="actor-chip actor-chip-more"
+                  onClick={() => setShowAllActors((prev) => !prev)}
+                >
+                  {showAllActors ? 'Thu gọn' : `+${details.actor.length - 8} thêm`}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {details.category && details.category.length > 0 && (
+          <div className="metadata-item">
+            <span className="meta-item-label">Thể loại</span>
+            <div className="meta-pill-list">
+              {details.category.map((cat) => (
+                <span key={cat} className="meta-pill">{cat}</span>
+              ))}
+            </div>
+          </div>
+        )}
+        {details.country && details.country.length > 0 && (
+          <div className="metadata-item">
+            <span className="meta-item-label">Quốc gia</span>
+            <div className="meta-pill-list">
+              {details.country.map((ct) => (
+                <span key={ct} className="meta-pill">{ct}</span>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div className="page-wrapper fade-in">
       {loading ? (
@@ -423,7 +621,7 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
                     title={details.servers[activeServerIdx].episodes[activeEpisodeIdx].name}
                     scrolling="no"
                     frameBorder="0"
-                    allow="autoplay; encrypted-media; gyroscope; picture-in-picture"
+                    allow="autoplay; fullscreen; encrypted-media; gyroscope; picture-in-picture"
                     referrerPolicy="strict-origin-when-cross-origin"
                   />
                 )}
@@ -442,21 +640,38 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
                   </div>
                 </div>
                 
-                {toggleWatchlist && (
-                  <button
-                    className={`detail-btn-watchlist ${isInWatchlist ? 'active' : ''}`}
-                    onClick={() => toggleWatchlist(details)}
-                  >
-                    {isInWatchlist ? <Check size={18} /> : <Plus size={18} />}
-                    <span>{isInWatchlist ? 'Đã lưu' : 'Danh sách của tôi'}</span>
-                  </button>
-                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                  {!details.servers[activeServerIdx]?.episodes[activeEpisodeIdx]?.linkM3u8 &&
+                    details.servers[activeServerIdx]?.episodes[activeEpisodeIdx]?.linkEmbed && (
+                      <a
+                        href={details.servers[activeServerIdx].episodes[activeEpisodeIdx].linkEmbed}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="detail-btn-watchlist"
+                        style={{ textDecoration: 'none' }}
+                      >
+                        Mở trình phát gốc
+                      </a>
+                    )}
+                  {toggleWatchlist && (
+                    <button
+                      className={`detail-btn-watchlist ${isInWatchlist ? 'active' : ''}`}
+                      onClick={() => toggleWatchlist(details)}
+                    >
+                      {isInWatchlist ? <Check size={18} /> : <Plus size={18} />}
+                      <span>{isInWatchlist ? 'Đã lưu' : 'Danh sách của tôi'}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ) : (
             /* Immersive Cinema Hero Header Banner */
             <div className="detail-hero-banner">
-              <div className="detail-hero-bg" style={{ backgroundImage: `url(${details.thumbUrl || details.posterUrl})` }}></div>
+              <div
+                className="detail-hero-bg"
+                style={{ backgroundImage: `url(${details.posterUrl || details.thumbUrl})` }}
+              ></div>
               <div className="detail-hero-overlay"></div>
               
               <div className="detail-hero-content">
@@ -465,11 +680,18 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
                     src={details.posterUrl || details.thumbUrl} 
                     alt={details.name}
                     className="detail-poster-img"
+                    draggable={false}
                     onError={(e) => {
                       e.target.src = 'https://placehold.co/300x450?text=No+Poster';
                     }}
                   />
                   {details.quality && <span className="detail-poster-badge">{details.quality}</span>}
+                  <div className="detail-poster-title-overlay">
+                    <div className="detail-poster-caption-title">{details.name}</div>
+                    {details.originName && details.originName !== details.name && (
+                      <div className="detail-poster-caption-origin">{details.originName}</div>
+                    )}
+                  </div>
                 </div>
                 
                 <div className="detail-info-main">
@@ -480,29 +702,57 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
                     {details.year && <span className="detail-meta-badge">{details.year}</span>}
                     {details.time && <span className="detail-meta-badge">{details.time}</span>}
                     {details.lang && <span className="detail-meta-badge lang">{details.lang}</span>}
-                    <span className="detail-meta-badge source">{details.source.toUpperCase()}</span>
                   </div>
                   
                   <p className="detail-desc">{details.description || "Nội dung phim đang được cập nhật..."}</p>
                   
                   <div className="detail-action-buttons">
-                    {episodes.length > 0 && (
-                      <button
+                    {details.source === 'phimngan' ? (
+                      <a
+                        href={
+                          details.servers[activeServerIdx]?.episodes?.[0]?.linkEmbed ||
+                          `https://phimnganapi.com/embed?slug=${encodeURIComponent(details.slug)}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
                         className="detail-btn-play"
                         onClick={() => {
-                          if (savedHistory) {
-                            const serverIdx = details.servers.findIndex(s => s.serverName === savedHistory.serverName);
-                            const activeSrvIdx = serverIdx !== -1 ? serverIdx : 0;
-                            const episodeIdx = details.servers[activeSrvIdx].episodes.findIndex(e => e.slug === savedHistory.lastEpisodeSlug);
-                            handlePlayEpisode(serverIdx !== -1 ? serverIdx : 0, episodeIdx !== -1 ? episodeIdx : 0);
-                          } else {
-                            handlePlayEpisode(0, 0);
+                          const ep = details.servers[activeServerIdx]?.episodes?.[0] || {
+                            name: 'Full',
+                            slug: 'full'
+                          };
+                          if (onWatchEpisode) {
+                            onWatchEpisode(
+                              details,
+                              ep,
+                              details.servers[activeServerIdx]?.serverName || 'Vietsub'
+                            );
                           }
                         }}
                       >
                         <Play size={20} fill="currentColor" />
-                        <span>{savedHistory ? `Xem tiếp ${savedHistory.lastEpisodeName}` : 'Xem phim ngay'}</span>
-                      </button>
+                        <span>Xem phim ngay</span>
+                        <ExternalLink size={15} />
+                      </a>
+                    ) : (
+                      episodes.length > 0 && (
+                        <button
+                          className="detail-btn-play"
+                          onClick={() => {
+                            if (savedHistory) {
+                              const serverIdx = details.servers.findIndex(s => s.serverName === savedHistory.serverName);
+                              const activeSrvIdx = serverIdx !== -1 ? serverIdx : 0;
+                              const episodeIdx = details.servers[activeSrvIdx].episodes.findIndex(e => e.slug === savedHistory.lastEpisodeSlug);
+                              handlePlayEpisode(serverIdx !== -1 ? serverIdx : 0, episodeIdx !== -1 ? episodeIdx : 0);
+                            } else {
+                              handlePlayEpisode(0, 0);
+                            }
+                          }}
+                        >
+                          <Play size={20} fill="currentColor" />
+                          <span>{savedHistory ? `Xem tiếp ${savedHistory.lastEpisodeName}` : 'Xem phim ngay'}</span>
+                        </button>
+                      )
                     )}
                     
                     {toggleWatchlist && (
@@ -516,137 +766,267 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
                     )}
                   </div>
                 </div>
+
+                {/* Editorial Film Credits Card integrated inside Hero Banner */}
+                <aside className="detail-hero-credits">
+                  {renderCreditsCard(true)}
+                </aside>
               </div>
             </div>
           )}
 
-          {/* 2-Column Info & Episodes Section */}
-          <div className="detail-page-body-grid">
+          {/* Body Section: Full-width when Hero already shows Credits; 2-col while Playing */}
+          {(!isSingleMovie || details.servers.length > 1 || isPlaying) && (
+          <div className={`detail-page-body-grid ${!isPlaying || isSingleMovie ? 'single-movie' : ''}`}>
             
-            {/* Left Column: Source selector & Episodes grid */}
-            <div className="detail-body-left">
-              {/* Source Switcher */}
-              <div className="source-switcher-container">
-                <span className="source-switcher-label">Chọn nguồn phát:</span>
-                <div className="source-switcher-buttons">
-                  {['kkphim', 'vsmov', 'nguonc'].map((src) => (
-                    <button
-                      key={src}
-                      className={`source-btn ${currentSource === src ? 'active' : ''}`}
-                      onClick={() => {
-                        setDetails(null);
-                        setActiveEpisodeIdx(-1);
-                        navigate(`/movie/${src}/${slug}`, { replace: true });
-                      }}
-                    >
-                      {src === 'kkphim' ? 'KKPhim' : src === 'vsmov' ? 'VSMOV' : 'Nguồn C'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Episode list */}
-              {episodes.length > 0 && (
-                <div className="episodes-section-premium">
-                  <h3 className="section-title">Danh sách tập phim</h3>
-                  
-                  {/* Server Tabs */}
-                  {details.servers.length > 1 && (
-                    <div className="server-tabs-premium">
+            {/* Single Movie: only show server switcher bar if there are multiple servers (e.g., Vietsub / Lồng Tiếng) */}
+            {isSingleMovie ? (
+              details.servers.length > 1 ? (
+                <div className="single-movie-source-bar">
+                  <div className="single-source-left">
+                    <span className="panel-eyebrow" style={{ marginBottom: 0 }}>Bản chiếu</span>
+                    <div className="server-tabs-editorial">
                       {details.servers.map((srv, idx) => {
                         const hasHls = srv.episodes?.some(ep => ep.linkM3u8);
                         return (
                           <button
                             key={idx}
-                            className={`server-tab-btn ${activeServerIdx === idx ? 'active' : ''}`}
+                            className={`server-tab-editorial ${activeServerIdx === idx ? 'active' : ''}`}
                             onClick={() => {
                               setActiveServerIdx(idx);
-                              setActiveEpisodeIdx(-1);
+                              if (activeEpisodeIdx !== -1) {
+                                handlePlayEpisode(idx, 0);
+                              }
                             }}
                           >
-                            {srv.serverName} {hasHls ? '⚡ (Mượt/Mát máy)' : '(IframeEmbed/Nóng máy)'}
+                            <span>{srv.serverName}</span>
+                            {hasHls && <span className="hls-mini-tag">HLS</span>}
                           </button>
                         );
                       })}
                     </div>
-                  )}
-
-                  {/* Arcs / Groups Tabs */}
-                  {groupTabs.length > 1 && (
-                    <div className="group-tabs-premium">
-                      {groupTabs.map((tab) => (
-                        <button
-                          key={tab}
-                          className={`group-tab-btn ${activeGroupTab === tab ? 'active' : ''}`}
-                          onClick={() => setActiveGroupTab(tab)}
-                        >
-                          {tab}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Episode Button Grid */}
-                  <div className="episode-grid-premium">
-                    {(groupedEpisodes[activeGroupTab] || []).map(({ ep, originalIdx }) => (
-                      <button
-                        key={originalIdx}
-                        className={`episode-btn-premium ${activeEpisodeIdx === originalIdx ? 'active' : ''}`}
-                        onClick={() => handlePlayEpisode(activeServerIdx, originalIdx)}
-                      >
-                        {ep.name.toLowerCase().includes('tập') ? ep.name : `Tập ${ep.name}`}
-                      </button>
-                    ))}
                   </div>
                 </div>
-              )}
-            </div>
-
-            {/* Right Column: Full Metadata Sidebar (Director, Cast, Genre, Country) */}
-            <div className="detail-body-right">
-              <div className="metadata-card-premium">
-                <h4 className="metadata-card-title">Thông tin chi tiết</h4>
-                
-                <div className="metadata-items-list">
-                  {details.director && details.director.length > 0 && (
-                    <div className="metadata-item">
-                      <span className="meta-item-label">Đạo diễn</span>
-                      <span className="meta-item-value">{details.director.join(', ')}</span>
+              ) : null
+            ) : (
+            <div className="detail-body-left">
+              <section className="episodes-panel-editorial">
+                <div className="episodes-panel-header">
+                  <div>
+                    <span className="panel-eyebrow">Phòng chiếu</span>
+                    <div className="panel-title-row">
+                      <h3 className="panel-title">Danh sách tập phim</h3>
+                      {episodes.length > 0 && (
+                        <span className="episode-count-pill">{episodes.length} tập</span>
+                      )}
                     </div>
-                  )}
-                  {details.actor && details.actor.length > 0 && (
-                    <div className="metadata-item">
-                      <span className="meta-item-label">Diễn viên</span>
-                      <span className="meta-item-value">{details.actor.join(', ')}</span>
-                    </div>
-                  )}
-                  {details.category && details.category.length > 0 && (
-                    <div className="metadata-item">
-                      <span className="meta-item-label">Thể loại</span>
-                      <span className="meta-item-value">{details.category.join(', ')}</span>
-                    </div>
-                  )}
-                  {details.country && details.country.length > 0 && (
-                    <div className="metadata-item">
-                      <span className="meta-item-label">Quốc gia</span>
-                      <span className="meta-item-value">{details.country.join(', ')}</span>
-                    </div>
-                  )}
-                  <div className="metadata-item">
-                    <span className="meta-item-label">Nguồn dữ liệu</span>
-                    <span className="meta-item-value source-tag">{details.source.toUpperCase()}</span>
                   </div>
                 </div>
-              </div>
+
+                {episodes.length > 0 ? (
+                  <div className="episodes-panel-body">
+                    {/* Unified Toolbar: Server Tabs (Left) + View Mode & Arc Select (Right) */}
+                    <div className="episodes-toolbar">
+                      {details.servers.length > 1 ? (
+                        <div className="server-tabs-editorial">
+                          {details.servers.map((srv, idx) => {
+                            const hasHls = srv.episodes?.some(ep => ep.linkM3u8);
+                            return (
+                              <button
+                                key={idx}
+                                className={`server-tab-editorial ${activeServerIdx === idx ? 'active' : ''}`}
+                                onClick={() => {
+                                  setActiveServerIdx(idx);
+                                  setActiveEpisodeIdx(-1);
+                                }}
+                              >
+                                <span>{srv.serverName}</span>
+                                {hasHls && <span className="hls-mini-tag">HLS</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div />
+                      )}
+
+                      <div className="episodes-toolbar-right">
+                        {groupTabs.length > 1 && (
+                          <div className="arc-select-wrapper">
+                            <span className="arc-select-label">Phần / Arc</span>
+                            <CustomSelect
+                              options={groupTabs}
+                              value={activeGroupTab}
+                              onChange={(val) => setActiveGroupTab(val)}
+                              minWidth="215px"
+                              ariaLabel="Chọn phần hoặc nhóm tập"
+                            />
+                          </div>
+                        )}
+
+                        <div className="ep-view-toggle" role="group" aria-label="Chế độ hiển thị tập">
+                          <button
+                            type="button"
+                            className={`ep-view-btn ${episodeViewMode === 'compact' ? 'active' : ''}`}
+                            onClick={() => toggleEpisodeViewMode('compact')}
+                            title="Lưới gọn (PC: rê chuột để preview • iPad: nhấn giữ)"
+                          >
+                            <LayoutGrid size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className={`ep-view-btn ${episodeViewMode === 'cards' ? 'active' : ''}`}
+                            onClick={() => toggleEpisodeViewMode('cards')}
+                            title="Thẻ Preview cuộn ngang (xem ảnh & tóm tắt từng tập)"
+                          >
+                            <Rows3 size={15} />
+                          </button>
+                        </div>
+
+                        {episodeViewMode === 'cards' && (
+                          <div className="ep-scroll-arrows">
+                            <button
+                              type="button"
+                              className="ep-scroll-arrow-btn"
+                              onClick={() => handleScrollEpisodeCards('left')}
+                              aria-label="Cuộn tập sang trái"
+                            >
+                              <ChevronLeft size={16} />
+                            </button>
+                            <button
+                              type="button"
+                              className="ep-scroll-arrow-btn"
+                              onClick={() => handleScrollEpisodeCards('right')}
+                              aria-label="Cuộn tập sang phải"
+                            >
+                              <ChevronRight size={16} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Episode List: Horizontal Preview Cards OR Compact Grid */}
+                    {episodeViewMode === 'cards' ? (
+                      <div className="episode-cards-row" ref={epCardsRowRef}>
+                        {(groupedEpisodes[activeGroupTab] || []).map(({ ep, originalIdx }) => {
+                          const isCurrent = activeEpisodeIdx === originalIdx;
+                          const epNumMatch = ep.name.match(/\d+/);
+                          const epNum = epNumMatch ? parseInt(epNumMatch[0], 10) : originalIdx + 1;
+                          const meta = showEpisodesMap[epNum];
+                          const epLabel = ep.name.toLowerCase().includes('tập')
+                            ? ep.name
+                            : `Tập ${ep.name}`;
+                          const thumbSrc = meta?.image || details?.thumbUrl || details?.posterUrl || '';
+                          const savedTime = getSavedEpisodeTime(ep);
+
+                          return (
+                            <button
+                              key={originalIdx}
+                              type="button"
+                              className={`episode-preview-card ${isCurrent ? 'active' : ''}`}
+                              onClick={() => handlePlayEpisode(activeServerIdx, originalIdx)}
+                            >
+                              <div className="ep-card-thumb-wrap">
+                                {thumbSrc && (
+                                  <img
+                                    src={thumbSrc}
+                                    alt={epLabel}
+                                    loading="lazy"
+                                    className="ep-card-thumb"
+                                    onError={(e) => {
+                                      if (details?.thumbUrl && e.target.src !== details.thumbUrl) {
+                                        e.target.src = details.thumbUrl;
+                                      }
+                                    }}
+                                  />
+                                )}
+                                <div className="ep-card-scrim" />
+                                <span className="ep-card-badge">{epLabel}</span>
+                                <div className="ep-card-play-overlay">
+                                  <Play size={16} fill="currentColor" />
+                                </div>
+                              </div>
+
+                              <div className="ep-card-info">
+                                <div className="ep-card-title">
+                                  {meta?.title || `${details?.name} — ${epLabel}`}
+                                </div>
+                                <div className="ep-card-meta">
+                                  {meta?.runtime && <span>{meta.runtime} phút</span>}
+                                  {meta?.runtime && meta?.airdate && <span>·</span>}
+                                  {meta?.airdate && <span>{meta.airdate}</span>}
+                                  {savedTime > 0 && (
+                                    <span className="ep-card-resume">
+                                      Đã xem {formatTime(savedTime)}
+                                    </span>
+                                  )}
+                                </div>
+                                {meta?.summary && (
+                                  <p className="ep-card-summary">{meta.summary}</p>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="episode-grid-premium">
+                        {(groupedEpisodes[activeGroupTab] || []).map(({ ep, originalIdx }) => {
+                          const isCurrent = activeEpisodeIdx === originalIdx;
+                          return (
+                            <button
+                              key={originalIdx}
+                              className={`episode-btn-premium ${isCurrent ? 'active' : ''}`}
+                              onClick={() => {
+                                if (longPressTriggeredRef.current) {
+                                  longPressTriggeredRef.current = false;
+                                  return;
+                                }
+                                handleEpisodeMouseLeave();
+                                handlePlayEpisode(activeServerIdx, originalIdx);
+                              }}
+                              onMouseEnter={(e) => handleEpisodeMouseEnter(e, ep)}
+                              onMouseLeave={handleEpisodeMouseLeave}
+                              onTouchStart={() => handleEpisodeTouchStart(ep, originalIdx)}
+                              onTouchEnd={handleEpisodeTouchEnd}
+                              onTouchMove={handleEpisodeTouchEnd}
+                              onContextMenu={(e) => {
+                                if ('ontouchstart' in window) e.preventDefault();
+                              }}
+                            >
+                              <Play size={11} fill="currentColor" className="ep-play-icon" />
+                              <span>{ep.name.toLowerCase().includes('tập') ? ep.name : `Tập ${ep.name}`}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="episodes-empty-note">
+                    Chưa có tập phim nào từ nguồn này. Hãy thử chuyển sang nguồn phát khác ở góc trên.
+                  </div>
+                )}
+              </section>
             </div>
+            )}
+
+            {/* Show Credits Card below only when Playing (since Hero Banner is replaced by Player) */}
+            {isPlaying && (
+              <aside className="detail-body-right">
+                {renderCreditsCard(false)}
+              </aside>
+            )}
 
           </div>
+          )}
 
           {/* Related Movies / Seasons Section */}
           {relatedMovies.length > 0 && (
             <div className="related-section-premium">
               <h3 className="section-title-related">Các phần phim liên quan</h3>
-              <div className="grid-container" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '1.2rem', padding: '0' }}>
+              <div className="grid-container">
                 {relatedMovies.map((movie) => (
                   <MovieCard
                     key={movie.id}
@@ -664,102 +1044,234 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
         </div>
       )}
 
-      {resumeDialog && (
-        <div 
-          className="sync-modal-backdrop" 
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            width: '100vw',
-            height: '100vh',
-            background: 'rgba(0, 0, 0, 0.75)',
-            backdropFilter: 'blur(8px)',
-            WebkitBackdropFilter: 'blur(8px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 99999,
-            animation: 'fadeIn 0.25s ease-out'
-          }}
-        >
-          <div 
-            className="sync-modal-content"
-            style={{
-              width: '90%',
-              maxWidth: '400px',
-              background: 'var(--bg-secondary, #141414)',
-              border: '1px solid var(--glass-border, rgba(255, 255, 255, 0.08))',
-              borderRadius: '16px',
-              padding: '1.8rem',
-              textAlign: 'center',
-              boxShadow: 'var(--shadow-main, 0 10px 40px rgba(0,0,0,0.5))',
-              animation: 'scaleUp 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)'
-            }}
-          >
-            <h3 style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-main, #fff)', marginBottom: '0.8rem' }}>
-              Bạn muốn xem tiếp không?
-            </h3>
-            <p style={{ fontSize: '0.88rem', color: 'var(--text-muted, rgba(255,255,255,0.6))', lineHeight: '1.4rem', marginBottom: '1.8rem' }}>
-              Hệ thống tìm thấy lịch sử xem dở tập phim này của bạn tại vị trí <strong>{formatTime(resumeDialog.savedTime)}</strong>.
-            </p>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
-              <button 
-                onClick={confirmResume}
-                style={{
-                  background: 'var(--brand-green, #00f076)',
-                  border: 'none',
-                  color: '#000',
-                  padding: '0.75rem 1rem',
-                  fontSize: '0.88rem',
-                  fontWeight: 700,
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 12px rgba(0, 240, 118, 0.25)',
-                  transition: 'transform 0.15s, opacity 0.15s'
-                }}
+      {epPreview &&
+        createPortal(
+          (() => {
+            const cardWidth = 310;
+            const gap = 12;
+            const centerX = epPreview.rect.left + epPreview.rect.width / 2;
+            const clampedLeft = Math.max(
+              16,
+              Math.min(centerX - cardWidth / 2, window.innerWidth - cardWidth - 16)
+            );
+            const showBelow = epPreview.rect.top < 270;
+            const posStyle = showBelow
+              ? { top: `${epPreview.rect.bottom + gap}px`, left: `${clampedLeft}px` }
+              : {
+                  bottom: `${window.innerHeight - epPreview.rect.top + gap}px`,
+                  left: `${clampedLeft}px`
+                };
+
+            const epLabel = epPreview.ep.name.toLowerCase().includes('tập')
+              ? epPreview.ep.name
+              : `Tập ${epPreview.ep.name}`;
+            const thumbSrc =
+              epPreview.data?.image || details?.thumbUrl || details?.posterUrl || '';
+
+            return (
+              <div className="episode-preview-popover" style={posStyle}>
+                <div className="ep-preview-thumb-wrap">
+                  {thumbSrc && (
+                    <img
+                      src={thumbSrc}
+                      alt={epLabel}
+                      className="ep-preview-thumb"
+                      onError={(e) => {
+                        if (details?.thumbUrl && e.target.src !== details.thumbUrl) {
+                          e.target.src = details.thumbUrl;
+                        }
+                      }}
+                    />
+                  )}
+                  <div className="ep-preview-thumb-scrim" />
+                  <span className="ep-preview-badge">{epLabel}</span>
+                  {epPreview.data?.runtime && (
+                    <span className="ep-preview-runtime">
+                      <Clock size={11} />
+                      {epPreview.data.runtime} phút
+                    </span>
+                  )}
+                </div>
+
+                <div className="ep-preview-body">
+                  {epPreview.loading ? (
+                    <div className="ep-preview-skeleton">
+                      <span className="ep-skel-line short" />
+                      <span className="ep-skel-line" />
+                    </div>
+                  ) : (
+                    <>
+                      <div className="ep-preview-title">
+                        {epPreview.data?.title || `${details?.name} — ${epLabel}`}
+                      </div>
+                      {epPreview.data?.airdate && (
+                        <div className="ep-preview-date">
+                          <Calendar size={11} />
+                          <span>Phát sóng: {epPreview.data.airdate}</span>
+                        </div>
+                      )}
+                      {epPreview.data?.summary ? (
+                        <p className="ep-preview-summary">{epPreview.data.summary}</p>
+                      ) : (
+                        <p className="ep-preview-summary muted">
+                          Bấm để phát ngay {epLabel} với chất lượng cao.
+                        </p>
+                      )}
+                    </>
+                  )}
+
+                  {epPreview.savedTime > 0 && (
+                    <div className="ep-preview-resume-strip">
+                      <Play size={11} fill="currentColor" />
+                      <span>Đang xem dở tại {formatTime(epPreview.savedTime)}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })(),
+          document.body
+        )}
+
+      {/* Touch Long-Press Episode Preview Modal (iPad / Mobile) */}
+      {touchPreview &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setTouchPreview(null)}>
+            <div
+              className="modal-content touch-preview-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => setTouchPreview(null)}
+                aria-label="Đóng preview"
               >
-                Xem tiếp từ {formatTime(resumeDialog.savedTime)}
-              </button>
-              
-              <button 
-                onClick={confirmStartOver}
-                style={{
-                  background: 'rgba(255, 255, 255, 0.06)',
-                  border: '1px solid rgba(255, 255, 255, 0.15)',
-                  color: 'var(--text-main, #fff)',
-                  padding: '0.7rem 1rem',
-                  fontSize: '0.88rem',
-                  fontWeight: 600,
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  transition: 'background 0.2s'
-                }}
-              >
-                Xem lại từ đầu
+                <X size={16} />
               </button>
 
-              <button 
-                onClick={() => setResumeDialog(null)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-muted, rgba(255,255,255,0.4))',
-                  padding: '0.4rem',
-                  fontSize: '0.85rem',
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  marginTop: '0.4rem',
-                  textDecoration: 'underline'
-                }}
-              >
-                Hủy bỏ
-              </button>
+              <div className="ep-preview-thumb-wrap">
+                <img
+                  src={
+                    touchPreview.data?.image ||
+                    details?.thumbUrl ||
+                    details?.posterUrl ||
+                    ''
+                  }
+                  alt={touchPreview.ep.name}
+                  className="ep-preview-thumb"
+                />
+                <div className="ep-preview-thumb-scrim" />
+                <span className="ep-preview-badge">
+                  {touchPreview.ep.name.toLowerCase().includes('tập')
+                    ? touchPreview.ep.name
+                    : `Tập ${touchPreview.ep.name}`}
+                </span>
+                {touchPreview.data?.runtime && (
+                  <span className="ep-preview-runtime">
+                    <Clock size={11} />
+                    {touchPreview.data.runtime} phút
+                  </span>
+                )}
+              </div>
+
+              <div className="touch-preview-body">
+                {touchPreview.loading ? (
+                  <div className="ep-preview-skeleton">
+                    <span className="ep-skel-line short" />
+                    <span className="ep-skel-line" />
+                  </div>
+                ) : (
+                  <>
+                    <h3 className="ep-preview-title" style={{ fontSize: '1.4rem' }}>
+                      {touchPreview.data?.title ||
+                        `${details?.name} — ${touchPreview.ep.name}`}
+                    </h3>
+                    {touchPreview.data?.airdate && (
+                      <div className="ep-preview-date">
+                        <Calendar size={12} />
+                        <span>Phát sóng: {touchPreview.data.airdate}</span>
+                      </div>
+                    )}
+                    <p className="ep-preview-summary" style={{ WebkitLineClamp: 5 }}>
+                      {touchPreview.data?.summary ||
+                        'Chạm nút bên dưới để phát ngay tập phim này với chất lượng cao.'}
+                    </p>
+                  </>
+                )}
+
+                {touchPreview.savedTime > 0 && (
+                  <div className="ep-preview-resume-strip">
+                    <Play size={11} fill="currentColor" />
+                    <span>Đang xem dở tại {formatTime(touchPreview.savedTime)}</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ width: '100%', marginTop: '0.85rem' }}
+                  onClick={() => {
+                    const idx = touchPreview.originalIdx;
+                    setTouchPreview(null);
+                    handlePlayEpisode(activeServerIdx, idx);
+                  }}
+                >
+                  <Play size={15} fill="currentColor" />
+                  Phát tập này
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
+
+      {resumeDialog &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setResumeDialog(null)}>
+            <div
+              className="modal-content"
+              style={{ maxWidth: '420px', textAlign: 'center' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="page-eyebrow">Tiếp tục phát</span>
+              <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '1.75rem', fontWeight: 500, color: 'var(--text-main)', marginBottom: '0.65rem' }}>
+                Bạn muốn xem tiếp không?
+              </h3>
+              <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: '1.75rem' }}>
+                Hệ thống tìm thấy lịch sử xem dở tập phim này tại vị trí <strong style={{ color: 'var(--accent)' }}>{formatTime(resumeDialog.savedTime)}</strong>.
+              </p>
+              
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                <button onClick={confirmResume} className="btn btn-primary" style={{ width: '100%' }}>
+                  Xem tiếp từ {formatTime(resumeDialog.savedTime)}
+                </button>
+                
+                <button onClick={confirmStartOver} className="btn btn-secondary" style={{ width: '100%' }}>
+                  Xem lại từ đầu
+                </button>
+
+                <button 
+                  onClick={() => setResumeDialog(null)}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--text-muted)',
+                    padding: '0.45rem',
+                    fontSize: '0.82rem',
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
+                    cursor: 'pointer',
+                    marginTop: '0.25rem'
+                  }}
+                >
+                  Hủy bỏ
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       <style>{`
         @keyframes fadeIn {
