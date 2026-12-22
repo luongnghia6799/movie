@@ -2005,9 +2005,9 @@ public class MainActivity extends Activity {
             urlRow4 = "https://vsmov.com/api/the-loai/hoat-hinh?page=1";
         } else if ("kkphim".equals(homeSource)) {
             urlRow1 = "https://phimapi.com/danh-sach/phim-moi-cap-nhat?page=1";
-            urlRow3 = "https://phimapi.com/v1/api/danh-sach/phim-bo?page=1";
-            urlRow5 = "https://phimapi.com/v1/api/danh-sach/phim-le?page=1";
-            urlRow4 = "https://phimapi.com/v1/api/danh-sach/hoat-hinh?page=1";
+            urlRow3 = "https://phimapi.com/v1/api/danh-sach/phim-bo?page=1&limit=20";
+            urlRow5 = "https://phimapi.com/v1/api/danh-sach/phim-le?page=1&limit=20";
+            urlRow4 = "https://phimapi.com/v1/api/danh-sach/hoat-hinh?page=1&limit=20";
         } else {
             urlRow1 = "https://ophim1.com/danh-sach/phim-moi-cap-nhat?page=1";
             urlRow3 = "https://ophim1.com/v1/api/danh-sach/phim-bo?page=1";
@@ -2122,7 +2122,7 @@ public class MainActivity extends Activity {
             }
             
             LayoutInflater inflater = LayoutInflater.from(this);
-            int limit = Math.min(items.length(), 9);
+            int limit = Math.min(items.length(), 20);
             for (int i = 0; i < limit; i++) {
                 JSONObject item = items.getJSONObject(i);
                 final String name = item.getString("name");

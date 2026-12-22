@@ -2541,7 +2541,7 @@ public class DetailActivity extends Activity {
                 final boolean isFirstInPage = (i == startItem);
                 final boolean isLastInPage = (i == endItem - 1);
                 final int finalPageIndex = pageIndex;
-                final int finalTotalPages = totalPages;
+                final int finalTotalPages = (int) Math.ceil((double) totalEpisodes / pageSize);
                 focusTarget.setOnKeyListener(new View.OnKeyListener() {
                     @Override
                     public boolean onKey(View v, int keyCode, KeyEvent event) {
