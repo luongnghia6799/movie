@@ -7,7 +7,7 @@
     android:clipToPadding="false"
     android:background="@drawable/app_background_gradient">
 
-    <!-- Dynamic Cinematic Blurred Poster Backdrop -->
+    <!-- Dynamic Cinematic Blurred Poster Backdrop (shown when scrolled down) -->
     <ImageView
         android:id="@+id/appBackgroundImageView"
         android:layout_width="match_parent"
@@ -15,6 +15,15 @@
         android:scaleType="centerCrop"
         android:alpha="0.65"
         android:visibility="visible" />
+
+    <!-- Sharp Hero Poster Backdrop (clear at top of Home, crossfades to blur as you scroll down) -->
+    <ImageView
+        android:id="@+id/appSharpBackgroundImageView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:alpha="0.85"
+        android:visibility="gone" />
 
     <View
         android:id="@+id/appBackdropOverlay"

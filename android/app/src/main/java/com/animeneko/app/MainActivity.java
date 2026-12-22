@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
     private View heroLayout;
     private RelativeLayout rootMainLayout;
     private TextView heroTitle, heroDesc, heroBadge, heroClock, heroDate, headerClock, headerDate;
-    private android.widget.ImageView imgHeroPoster;
+    private android.widget.ImageView imgHeroPoster, appSharpBackgroundImageView;
     private TextView btnHeroPlay;
     private android.graphics.Typeface appFont;
     private TextView btnSleepTimer; // Kept as null to satisfy obsolete countdown updates
@@ -183,13 +183,7 @@ public class MainActivity extends Activity {
         });
 
         rootMainLayout = findViewById(R.id.rootMainLayout);
-        View appBackdropOverlay = findViewById(R.id.appBackdropOverlay);
-        if (isLowRamDevice) {
-            // Eliminate 3x fullscreen 1080p alpha-blend overdraw on 2GB RAM TVs (e.g. Sony 43X8000G)
-            View bgImg = findViewById(R.id.appBackgroundImageView);
-            if (bgImg != null) bgImg.setVisibility(View.GONE);
-            if (appBackdropOverlay != null) appBackdropOverlay.setVisibility(View.GONE);
-        }
+        appSharpBackgroundImageView = findViewById(R.id.appSharpBackgroundImageView);
         // Silent check for newer GitHub Release (by commit SHA & version tag) after startup settles
         marqueeHandler.postDelayed(new Runnable() {
             @Override
@@ -294,6 +288,14 @@ public class MainActivity extends Activity {
             android.util.Log.e("MainActivity", "Firebase init error: " + t.getMessage());
         }
         homeScrollView = findViewById(R.id.homeScrollView);
+        if (homeScrollView != null) {
+            homeScrollView.getViewTreeObserver().addOnScrollChangedListener(new android.view.ViewTreeObserver.OnScrollChangedListener() {
+                @Override
+                public void onScrollChanged() {
+                    updateHeroSharpBackdropFade();
+                }
+            });
+        }
 
         // Set frosted glass sidebar background once
         if (headerLayout != null) {
@@ -443,9 +445,6 @@ public class MainActivity extends Activity {
             public void onFocusChange(View v, boolean hasFocus) {
                 applyScale(v, hasFocus);
                 updateTabStyles();
-                if (hasFocus && homeScrollView != null) {
-                    homeScrollView.smoothScrollTo(0, 0);
-                }
             }
         });
 
@@ -461,9 +460,6 @@ public class MainActivity extends Activity {
                 public void onFocusChange(View v, boolean hasFocus) {
                     applyScale(v, hasFocus);
                     updateTabStyles();
-                    if (hasFocus && seeAllLayout != null) {
-                        seeAllLayout.smoothScrollTo(0, 0);
-                    }
                 }
             });
         }
@@ -480,9 +476,6 @@ public class MainActivity extends Activity {
                 public void onFocusChange(View v, boolean hasFocus) {
                     applyScale(v, hasFocus);
                     updateTabStyles();
-                    if (hasFocus && seeAllLayout != null) {
-                        seeAllLayout.smoothScrollTo(0, 0);
-                    }
                 }
             });
         }
@@ -498,9 +491,6 @@ public class MainActivity extends Activity {
             public void onFocusChange(View v, boolean hasFocus) {
                 applyScale(v, hasFocus);
                 updateTabStyles();
-                if (hasFocus && favoritesLayout != null) {
-                    favoritesLayout.smoothScrollTo(0, 0);
-                }
             }
         });
 
@@ -515,9 +505,6 @@ public class MainActivity extends Activity {
             public void onFocusChange(View v, boolean hasFocus) {
                 applyScale(v, hasFocus);
                 updateTabStyles();
-                if (hasFocus && historyLayout != null) {
-                    historyLayout.smoothScrollTo(0, 0);
-                }
             }
         });
 
@@ -834,8 +821,21 @@ public class MainActivity extends Activity {
         else if ("history".equals(tabName)) targetContainer = historyLayout;
         else if ("search".equals(tabName)) targetContainer = searchLayout;
         animateTabOpen(targetContainer);
+        updateHeroSharpBackdropFade();
 
         updateTabStyles();
+    }
+
+    private void updateHeroSharpBackdropFade() {
+        if (appSharpBackgroundImageView == null) return;
+        if (!"home".equals(activeTab) || homeScrollView == null) {
+            appSharpBackgroundImageView.setAlpha(0f);
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        int scrollY = homeScrollView.getScrollY();
+        float fade = Math.max(0f, Math.min(1f, 1f - (scrollY / (220f * density))));
+        appSharpBackgroundImageView.setAlpha(0.85f * fade);
     }
 
     private void animateTabOpen(final View targetView) {
@@ -1110,6 +1110,9 @@ public class MainActivity extends Activity {
                     }
                 }
                 if (hasFocus) {
+                    if (!isSidebarView(v) && activeTab != null) {
+                        lastFocusedContentByTab.put(activeTab, new java.lang.ref.WeakReference<>(v));
+                    }
                     scheduleDeferredPreload(v);
                     if (!isLowRamDevice && backdropUrl != null && !backdropUrl.isEmpty()) {
                         updateDynamicBackdrop(backdropUrl, movieName, movieDesc);
@@ -1550,6 +1553,12 @@ public class MainActivity extends Activity {
                 });
 
                 if (!lastThumb.isEmpty()) {
+                    // Load sharp backdrop for top of Home (fades smoothly into blurred backdrop when scrolling down)
+                    if (appSharpBackgroundImageView != null) {
+                        appSharpBackgroundImageView.setVisibility(View.VISIBLE);
+                        NetworkUtils.loadImage(lastThumb, appSharpBackgroundImageView, 640, 360);
+                        updateHeroSharpBackdropFade();
+                    }
                     NetworkUtils.loadBlurredBackdrop(lastThumb, 18, new NetworkUtils.ImageCallback() {
                         @Override
                         public void onBitmapLoaded(final Bitmap blurred) {
@@ -2295,7 +2304,7 @@ public class MainActivity extends Activity {
                         (int) (132 * getResources().getDisplayMetrics().density),
                         ViewGroup.LayoutParams.WRAP_CONTENT
                 );
-                params.setMargins(0, 0, (int) (8 * getResources().getDisplayMetrics().density), 0);
+                params.setMargins(0, 0, (int) (16 * getResources().getDisplayMetrics().density), 0);
                 card.setLayoutParams(params);
 
                 container.addView(card);
@@ -2487,7 +2496,7 @@ public class MainActivity extends Activity {
                         (int) (132 * getResources().getDisplayMetrics().density),
                         ViewGroup.LayoutParams.WRAP_CONTENT
                 );
-                params.setMargins(0, 0, (int) (8 * getResources().getDisplayMetrics().density), 0);
+                params.setMargins(0, 0, (int) (16 * getResources().getDisplayMetrics().density), 0);
                 card.setLayoutParams(params);
 
                 container.addView(card);
@@ -2770,7 +2779,7 @@ public class MainActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
             );
-            rowParams.setMargins(0, 0, 0, (int) (16 * getResources().getDisplayMetrics().density));
+            rowParams.setMargins(0, 0, 0, (int) (22 * getResources().getDisplayMetrics().density));
             row.setLayoutParams(rowParams);
             
             for (int j = i; j < i + itemsPerRow && j < totalItems; j++) {
@@ -2940,7 +2949,7 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         1.0f
                 );
-                cardParams.setMargins(0, 0, (int) (12 * getResources().getDisplayMetrics().density), 0);
+                cardParams.setMargins(0, 0, (int) (16 * getResources().getDisplayMetrics().density), 0);
                 card.setLayoutParams(cardParams);
                 row.addView(card);
             }
@@ -2955,7 +2964,7 @@ public class MainActivity extends Activity {
                             ViewGroup.LayoutParams.WRAP_CONTENT,
                             1.0f
                     );
-                    cardParams.setMargins(0, 0, (int) (12 * getResources().getDisplayMetrics().density), 0);
+                    cardParams.setMargins(0, 0, (int) (16 * getResources().getDisplayMetrics().density), 0);
                     spacer.setLayoutParams(cardParams);
                     spacer.setVisibility(View.INVISIBLE);
                     row.addView(spacer);
@@ -3275,7 +3284,7 @@ public class MainActivity extends Activity {
                         (int) (132 * getResources().getDisplayMetrics().density),
                         ViewGroup.LayoutParams.WRAP_CONTENT
                 );
-                params.setMargins(0, 0, (int) (8 * getResources().getDisplayMetrics().density), 0);
+                params.setMargins(0, 0, (int) (16 * getResources().getDisplayMetrics().density), 0);
                 card.setLayoutParams(params);
 
                 container.addView(card);
@@ -3298,7 +3307,7 @@ public class MainActivity extends Activity {
                     (int) (132 * getResources().getDisplayMetrics().density),
                     ViewGroup.LayoutParams.WRAP_CONTENT
             );
-            seeAllParams.setMargins(0, 0, (int) (8 * getResources().getDisplayMetrics().density), 0);
+            seeAllParams.setMargins(0, 0, (int) (16 * getResources().getDisplayMetrics().density), 0);
             seeAllCard.setLayoutParams(seeAllParams);
             container.addView(seeAllCard);
 
@@ -3680,7 +3689,25 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    private final java.util.HashMap<String, java.lang.ref.WeakReference<View>> lastFocusedContentByTab = new java.util.HashMap<>();
+
+    private boolean isSidebarView(View v) {
+        return v != null && (v == btnTabHome || v == btnTabDiscover || v == btnTabVietnam
+                || v == btnTabFavorites || v == btnTabHistory || v == btnTabSearch || v == btnTabAccount);
+    }
+
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            View focused = getCurrentFocus();
+            if (isSidebarView(focused) && activeTab != null) {
+                java.lang.ref.WeakReference<View> ref = lastFocusedContentByTab.get(activeTab);
+                View saved = ref != null ? ref.get() : null;
+                if (saved != null && saved.isAttachedToWindow() && saved.isShown() && saved.isFocusable()) {
+                    saved.requestFocus();
+                    return true;
+                }
+            }
+        }
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) {
             View focused = getCurrentFocus();
             if (focused != null) {
