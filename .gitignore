@@ -30,6 +30,7 @@ dist-ssr
 key/
 keystore/
 MOVIE/
+tv-launcher/
 release/
 *.apk
 *.aab
