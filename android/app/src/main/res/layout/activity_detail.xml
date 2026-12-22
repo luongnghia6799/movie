@@ -37,7 +37,7 @@
         android:visibility="gone" />
 
     <!-- 3. Scrollable Content Layer -->
-    <ScrollView
+    <com.animeneko.app.SmoothScrollView
         android:id="@+id/detailScrollView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -250,7 +250,7 @@
                 android:layout_marginBottom="12dp"
                 android:visibility="gone" />
 
-            <HorizontalScrollView
+            <com.animeneko.app.SmoothHorizontalScrollView
                 android:id="@+id/sourceScrollView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -347,7 +347,7 @@
                         android:paddingStart="18dp"
                         android:paddingEnd="18dp" />
                 </LinearLayout>
-            </HorizontalScrollView>
+            </com.animeneko.app.SmoothHorizontalScrollView>
 
             <!-- Server Selector Section -->
             <TextView
@@ -364,7 +364,7 @@
                 android:layout_marginBottom="12dp"
                 android:visibility="gone" />
 
-            <HorizontalScrollView
+            <com.animeneko.app.SmoothHorizontalScrollView
                 android:id="@+id/serverScrollView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -380,7 +380,7 @@
                     android:orientation="horizontal"
                     android:clipChildren="false"
                     android:clipToPadding="false" />
-            </HorizontalScrollView>
+            </com.animeneko.app.SmoothHorizontalScrollView>
 
             <!-- Episodes Section -->
             <TextView
@@ -420,7 +420,7 @@
                 android:layout_marginBottom="14dp"
                 android:visibility="gone" />
 
-            <HorizontalScrollView
+            <com.animeneko.app.SmoothHorizontalScrollView
                 android:id="@+id/relatedScrollView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -435,9 +435,9 @@
                     android:orientation="horizontal"
                     android:clipChildren="false"
                     android:clipToPadding="false" />
-            </HorizontalScrollView>
+            </com.animeneko.app.SmoothHorizontalScrollView>
 
         </LinearLayout>
-    </ScrollView>
+    </com.animeneko.app.SmoothScrollView>
 
 </FrameLayout>

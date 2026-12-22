@@ -2090,23 +2090,41 @@ public class PlayerActivity extends Activity {
             lp.setMargins(0, 0, (int) (12 * density), 0);
             card.setLayoutParams(lp);
 
+            final View shelfSheen = card.findViewById(R.id.posterFocusSheen);
+            final android.view.animation.PathInterpolator shelfInterp =
+                    new android.view.animation.PathInterpolator(0.16f, 1.0f, 0.3f, 1.0f);
             card.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override
-                public void onFocusChange(View v, boolean hasFocus) {
+                public void onFocusChange(final View v, boolean hasFocus) {
                     v.animate().cancel();
-                    View sheen = v.findViewById(R.id.posterFocusSheen);
                     long dur = hasFocus ? 160L : 130L;
-                    android.view.animation.PathInterpolator interp = new android.view.animation.PathInterpolator(0.16f, 1.0f, 0.3f, 1.0f);
                     v.animate().scaleX(hasFocus ? 1.07f : 1.0f).scaleY(hasFocus ? 1.07f : 1.0f)
-                        .setDuration(dur).setInterpolator(interp).start();
-                    if (sheen != null) {
-                        sheen.animate().cancel();
-                        sheen.animate().alpha(hasFocus ? 1f : 0f).setDuration(dur).setInterpolator(interp).start();
+                        .setDuration(dur).setInterpolator(shelfInterp).start();
+                    if (shelfSheen != null) {
+                        shelfSheen.animate().cancel();
+                        if (hasFocus) {
+                            if (shelfSheen.getVisibility() != View.VISIBLE) {
+                                shelfSheen.setAlpha(0f);
+                                shelfSheen.setVisibility(View.VISIBLE);
+                            }
+                            shelfSheen.animate().alpha(1f).setDuration(dur).setInterpolator(shelfInterp).withEndAction(null).start();
+                        } else if (shelfSheen.getVisibility() == View.VISIBLE) {
+                            shelfSheen.animate().alpha(0f).setDuration(dur).setInterpolator(shelfInterp)
+                                .withEndAction(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (!v.isFocused()) shelfSheen.setVisibility(View.GONE);
+                                    }
+                                }).start();
+                        }
                     }
                     if (hasFocus && playerEpisodeShelfScroll != null) {
                         int targetX = Math.max(0, v.getLeft() - (playerEpisodeShelfScroll.getWidth() - v.getWidth()) / 2);
-                        android.animation.ObjectAnimator.ofInt(playerEpisodeShelfScroll, "scrollX", playerEpisodeShelfScroll.getScrollX(), targetX)
-                            .setDuration(220).start();
+                        if (playerEpisodeShelfScroll instanceof SmoothHorizontalScrollView) {
+                            ((SmoothHorizontalScrollView) playerEpisodeShelfScroll).smoothScrollToTargetX(targetX);
+                        } else {
+                            playerEpisodeShelfScroll.smoothScrollTo(targetX, 0);
+                        }
                     }
                 }
             });

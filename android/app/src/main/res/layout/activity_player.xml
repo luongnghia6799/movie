@@ -212,7 +212,7 @@
                 android:fontFamily="@font/be_vietnam_pro" />
         </RelativeLayout>
 
-        <HorizontalScrollView
+        <com.animeneko.app.SmoothHorizontalScrollView
             android:id="@+id/playerEpisodeShelfScroll"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -229,7 +229,7 @@
                 android:orientation="horizontal"
                 android:clipChildren="false"
                 android:clipToPadding="false" />
-        </HorizontalScrollView>
+        </com.animeneko.app.SmoothHorizontalScrollView>
     </LinearLayout>
 
     <!-- Loading overlay on top of everything -->

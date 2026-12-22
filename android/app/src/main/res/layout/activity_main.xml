@@ -967,76 +967,25 @@
             </LinearLayout>
 
             <!-- Filters Section -->
+            <!-- Sleek Single-Row Luxury Filter Bar (replaces cluttered 2-row pills) -->
             <LinearLayout
+                android:id="@+id/filterGenreContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:layout_marginBottom="12dp"
+                android:layout_marginBottom="22dp"
                 android:gravity="center_vertical"
                 android:clipChildren="false"
                 android:clipToPadding="false">
 
-                <TextView
-                    android:layout_width="70dp"
+                <LinearLayout
+                    android:id="@+id/filterYearContainer"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Năm:"
-                    android:textColor="#9ca3af"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <!-- Year horizontal scroll tags -->
-                <com.animeneko.app.SmoothHorizontalScrollView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:scrollbars="none"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
                     android:clipChildren="false"
-                    android:clipToPadding="false">
-                    
-                    <LinearLayout
-                        android:id="@+id/filterYearContainer"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:clipChildren="false"
-                        android:clipToPadding="false" />
-                </com.animeneko.app.SmoothHorizontalScrollView>
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginBottom="24dp"
-                android:gravity="center_vertical"
-                android:clipChildren="false"
-                android:clipToPadding="false">
-
-                <TextView
-                    android:layout_width="70dp"
-                    android:layout_height="wrap_content"
-                    android:text="Thể loại:"
-                    android:textColor="#9ca3af"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <!-- Genre horizontal scroll tags -->
-                <com.animeneko.app.SmoothHorizontalScrollView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:scrollbars="none"
-                    android:clipChildren="false"
-                    android:clipToPadding="false">
-                    
-                    <LinearLayout
-                        android:id="@+id/filterGenreContainer"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:clipChildren="false"
-                        android:clipToPadding="false" />
-                </com.animeneko.app.SmoothHorizontalScrollView>
+                    android:clipToPadding="false" />
             </LinearLayout>
 
             <!-- Results Grid Container -->

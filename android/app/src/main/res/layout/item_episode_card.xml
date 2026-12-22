@@ -1,51 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="4dp"
+    android:padding="0dp"
     android:clipChildren="false"
     android:clipToPadding="false"
     android:focusable="true"
     android:clickable="true">
 
-    <RelativeLayout
+    <!-- Rectangular scissor clip (zero clipToOutline GPU stencil overhead on Android TV) -->
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="112dp"
-        android:background="@drawable/movie_card_background"
-        android:padding="0dp"
-        android:clipToOutline="true"
+        android:layout_height="118dp"
         android:clipChildren="true"
         android:clipToPadding="true">
 
-        <!-- Episode Still Preview Thumbnail (16:9 from TMDb w300, fallback movie backdrop) -->
         <ImageView
             android:id="@+id/episodeThumb"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:scaleType="centerCrop"
-            android:background="#141923" />
+            android:background="@drawable/movie_card_background" />
 
-        <!-- Borderless Frosted Glass Focus Sheen (GPU alpha-animated on focus) -->
+        <!-- Bottom Gradient Scrim for Crisp Typography -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="68dp"
+            android:layout_gravity="bottom"
+            android:background="@drawable/bg_movie_poster_overlay" />
+
+        <!-- Luxury Gold Focus Sheen (GONE when unfocused = zero GPU overdraw) -->
         <View
             android:id="@+id/posterFocusSheen"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:alpha="0"
+            android:visibility="gone"
             android:background="@drawable/bg_poster_focus_sheen" />
-
-        <!-- Bottom Gradient Scrim for Crisp Typography -->
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:layout_alignParentBottom="true"
-            android:background="@drawable/bg_movie_poster_overlay" />
 
         <!-- Episode Number & TMDb Title -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_alignParentBottom="true"
+            android:layout_gravity="bottom"
             android:orientation="vertical"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
@@ -56,7 +53,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Tập 01"
-                android:textColor="#f8fafc"
+                android:textColor="#f4efe6"
                 android:textSize="12.5sp"
                 android:textStyle="bold"
                 android:fontFamily="@font/be_vietnam_pro"
@@ -69,7 +66,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text=""
-                android:textColor="#cbd5e1"
+                android:textColor="#d2cabd"
                 android:textSize="11sp"
                 android:fontFamily="@font/be_vietnam_pro"
                 android:includeFontPadding="false"
@@ -77,5 +74,5 @@
                 android:ellipsize="end"
                 android:visibility="gone" />
         </LinearLayout>
-    </RelativeLayout>
-</LinearLayout>
+    </FrameLayout>
+</FrameLayout>

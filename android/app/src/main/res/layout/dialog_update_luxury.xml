@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="460dp"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/bg_luxury_dialog"
+    android:padding="28dp"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <TextView
+        android:id="@+id/txtUpdateEyebrow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="CẬP NHẬT HỆ THỐNG"
+        android:textColor="#d4a853"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.14"
+        android:fontFamily="@font/be_vietnam_pro"
+        android:layout_marginBottom="6dp" />
+
+    <TextView
+        android:id="@+id/txtUpdateTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Kiểm tra phiên bản"
+        android:textColor="#f4efe6"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:fontFamily="@font/be_vietnam_pro"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/txtUpdateMeta"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text=""
+        android:textColor="#e8c77b"
+        android:textSize="12.5sp"
+        android:textStyle="bold"
+        android:fontFamily="@font/be_vietnam_pro"
+        android:layout_marginBottom="12dp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/txtUpdateMessage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Đang kết nối GitHub Releases..."
+        android:textColor="#d2cabd"
+        android:textSize="13.5sp"
+        android:lineSpacingExtra="4dp"
+        android:fontFamily="@font/be_vietnam_pro"
+        android:layout_marginBottom="18dp" />
+
+    <!-- Luxury Progress Bar (shown during checking or APK download) -->
+    <LinearLayout
+        android:id="@+id/updateProgressGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_marginBottom="18dp"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:id="@+id/updateProgressBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="8dp"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/bg_progress_luxury" />
+
+        <TextView
+            android:id="@+id/txtUpdatePercent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="end"
+            android:text="0%"
+            android:textColor="#988f82"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:fontFamily="@font/be_vietnam_pro" />
+    </LinearLayout>
+
+    <!-- Action Buttons -->
+    <LinearLayout
+        android:id="@+id/updateActionsRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
+        <TextView
+            android:id="@+id/btnUpdatePrimary"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="10dp"
+            android:gravity="center"
+            android:text="Tải &amp; Cài đặt"
+            android:textColor="#0e0c09"
+            android:textSize="13.5sp"
+            android:textStyle="bold"
+            android:fontFamily="@font/be_vietnam_pro"
+            android:background="@drawable/btn_primary_gold"
+            android:focusable="true"
+            android:clickable="true"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/btnUpdateSecondary"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="Đóng"
+            android:textColor="#f4efe6"
+            android:textSize="13.5sp"
+            android:textStyle="bold"
+            android:fontFamily="@font/be_vietnam_pro"
+            android:background="@drawable/btn_tab_background"
+            android:focusable="true"
+            android:clickable="true" />
+    </LinearLayout>
+</LinearLayout>

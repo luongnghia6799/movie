@@ -208,6 +208,73 @@ public class NetworkUtils {
         });
     }
 
+    /**
+     * Loads a crisp hero backdrop masked with smooth alpha feathers on the left & bottom
+     * so it reveals sharp detail ONLY in the top-right spotlight while blending seamlessly
+     * into the blurred full-screen backdrop around the left text & bottom poster rows.
+     */
+    public static void loadFeatheredHeroSpotlight(final String urlString, final ImageView targetView) {
+        if (targetView == null || urlString == null || urlString.trim().isEmpty()) return;
+        targetView.setTag(urlString);
+        final WeakReference<ImageView> viewRef = new WeakReference<>(targetView);
+
+        imageExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    byte[] imageBytes = downloadBytesCapped(urlString, MAX_IMAGE_BYTES);
+                    if (imageBytes == null || imageBytes.length == 0) return;
+                    Bitmap src = decodeSampledBitmapFromByteArray(imageBytes, 640, 360);
+                    if (src == null || src.isRecycled()) return;
+
+                    int w = src.getWidth();
+                    int h = src.getHeight();
+                    Bitmap masked = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                    android.graphics.Canvas canvas = new android.graphics.Canvas(masked);
+                    canvas.drawBitmap(src, 0, 0, null);
+
+                    android.graphics.Paint maskPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                    maskPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+
+                    // 1. Horizontal feather: transparent on left (behind sidebar & hero title) -> sharp on right
+                    maskPaint.setShader(new android.graphics.LinearGradient(
+                            0, 0, w, 0,
+                            new int[]{0x00000000, 0x00000000, 0xd8000000, 0xff000000},
+                            new float[]{0f, 0.30f, 0.56f, 0.72f},
+                            android.graphics.Shader.TileMode.CLAMP
+                    ));
+                    canvas.drawRect(0, 0, w, h, maskPaint);
+
+                    // 2. Vertical feather: sharp in top hero zone -> transparent at bottom (behind poster rows)
+                    maskPaint.setShader(new android.graphics.LinearGradient(
+                            0, 0, 0, h,
+                            new int[]{0xff000000, 0xff000000, 0x00000000, 0x00000000},
+                            new float[]{0f, 0.44f, 0.70f, 1f},
+                            android.graphics.Shader.TileMode.CLAMP
+                    ));
+                    canvas.drawRect(0, 0, w, h, maskPaint);
+
+                    if (src != masked && !src.isRecycled()) {
+                        src.recycle();
+                    }
+
+                    final Bitmap finalBm = masked;
+                    mainHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            ImageView iv = viewRef.get();
+                            if (iv != null && urlString.equals(iv.getTag()) && !finalBm.isRecycled()) {
+                                iv.setImageBitmap(finalBm);
+                            }
+                        }
+                    });
+                } catch (Throwable t) {
+                    t.printStackTrace();
+                }
+            }
+        });
+    }
+
     public static void loadImage(final String urlString, final ImageView imageView) {
         loadImage(urlString, imageView, DEFAULT_POSTER_WIDTH, DEFAULT_POSTER_HEIGHT);
     }

@@ -1553,10 +1553,10 @@ public class MainActivity extends Activity {
                 });
 
                 if (!lastThumb.isEmpty()) {
-                    // Load sharp backdrop for top of Home (fades smoothly into blurred backdrop when scrolling down)
+                    // Load sharp top-right spotlight masked smoothly into the surrounding blurred backdrop
                     if (appSharpBackgroundImageView != null) {
                         appSharpBackgroundImageView.setVisibility(View.VISIBLE);
-                        NetworkUtils.loadImage(lastThumb, appSharpBackgroundImageView, 640, 360);
+                        NetworkUtils.loadFeatheredHeroSpotlight(lastThumb, appSharpBackgroundImageView);
                         updateHeroSharpBackdropFade();
                     }
                     NetworkUtils.loadBlurredBackdrop(lastThumb, 18, new NetworkUtils.ImageCallback() {
@@ -3430,95 +3430,227 @@ public class MainActivity extends Activity {
         loadSeeAllData();
     }
 
-    private void setupFilterYears() {
-        filterYearContainer.removeAllViews();
-        final String[] years = {"Tất cả", "2026", "2025", "2024", "2023", "2022", "2021", "2020", "2019"};
-        for (final String year : years) {
-            TextView tag = new TextView(this);
-            tag.setText(year);
-            tag.setFocusable(true);
-            tag.setClickable(true);
-            tag.setGravity(android.view.Gravity.CENTER);
-            tag.setTextSize(12.5f);
-            applyAppFont(tag, true);
-            
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    (int) (34 * getResources().getDisplayMetrics().density)
-            );
-            lp.setMargins(0, 0, (int) (10 * getResources().getDisplayMetrics().density), 0);
-            tag.setLayoutParams(lp);
-            tag.setPadding((int) (16 * getResources().getDisplayMetrics().density), 0, (int) (16 * getResources().getDisplayMetrics().density), 0);
-            
-            tag.setBackgroundResource(R.drawable.btn_tab_background);
-            setupFocusScale(tag);
-            
-            final String yearVal = "Tất cả".equals(year) ? "" : year;
-            tag.setSelected(yearVal.equals(currentSelectedYear));
-            tag.setTextColor(yearVal.equals(currentSelectedYear) ? 0xffffffff : 0xffcbd5e1);
-            
-            tag.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    currentSelectedYear = yearVal;
-                    currentSelectedGenre = "";
-                    currentSeeAllPage = 1;
-                    setupFilterYears();
-                    setupFilterGenres();
-                    loadSeeAllData();
-                }
-            });
-            filterYearContainer.addView(tag);
+    private static final String[] FILTER_YEARS = {"Tất cả", "2026", "2025", "2024", "2023", "2022", "2021", "2020", "2019"};
+    private static final String[][] FILTER_GENRES = {
+        {"Tất cả", ""},
+        {"Hành Động", "hanh-dong"},
+        {"Viễn Tưởng", "khoa-hoc-vien-tuong"},
+        {"Kinh Dị", "kinh-di"},
+        {"Hài Hước", "hai-huoc"},
+        {"Tình Cảm", "tinh-cam"},
+        {"Cổ Trang", "co-trang"},
+        {"Tâm Lý", "tam-ly"}
+    };
+
+    private String getCurrentGenreLabel() {
+        for (String[] g : FILTER_GENRES) {
+            if (g[1].equals(currentSelectedGenre)) return g[0];
         }
+        return "Tất cả";
+    }
+
+    private void setupFilterYears() {
+        renderCompactLuxuryFilterBar();
     }
 
     private void setupFilterGenres() {
-        filterGenreContainer.removeAllViews();
-        final String[][] genres = {
-            {"Tất cả", ""},
-            {"Hành Động", "hanh-dong"},
-            {"Viễn Tưởng", "khoa-hoc-vien-tuong"},
-            {"Kinh Dị", "kinh-di"},
-            {"Hài Hước", "hai-huoc"},
-            {"Tình Cảm", "tinh-cam"},
-            {"Cổ Trang", "co-trang"},
-            {"Tâm Lý", "tam-ly"}
-        };
-        for (final String[] genre : genres) {
-            TextView tag = new TextView(this);
-            tag.setText(genre[0]);
-            tag.setFocusable(true);
-            tag.setClickable(true);
-            tag.setGravity(android.view.Gravity.CENTER);
-            tag.setTextSize(12.5f);
-            applyAppFont(tag, true);
-            
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    (int) (34 * getResources().getDisplayMetrics().density)
-            );
-            lp.setMargins(0, 0, (int) (10 * getResources().getDisplayMetrics().density), 0);
-            tag.setLayoutParams(lp);
-            tag.setPadding((int) (16 * getResources().getDisplayMetrics().density), 0, (int) (16 * getResources().getDisplayMetrics().density), 0);
-            
-            tag.setBackgroundResource(R.drawable.btn_tab_background);
-            setupFocusScale(tag);
-            
-            tag.setSelected(genre[1].equals(currentSelectedGenre));
-            tag.setTextColor(genre[1].equals(currentSelectedGenre) ? 0xffffffff : 0xffcbd5e1);
-            
-            tag.setOnClickListener(new View.OnClickListener() {
+        renderCompactLuxuryFilterBar();
+    }
+
+    private void renderCompactLuxuryFilterBar() {
+        if (filterYearContainer == null) return;
+        filterYearContainer.removeAllViews();
+        float density = getResources().getDisplayMetrics().density;
+
+        String yearDisplay = currentSelectedYear.isEmpty() ? "Tất cả" : currentSelectedYear;
+        String genreDisplay = getCurrentGenreLabel();
+
+        // 1. Sleek Year Selector Pill
+        TextView btnYear = createLuxuryFilterPill(
+                "Năm  •  " + yearDisplay + "  ▾",
+                !currentSelectedYear.isEmpty(),
+                density
+        );
+        btnYear.setNextFocusLeftId(isSeeAllVietnamMode ? R.id.btnTabVietnam : R.id.btnTabDiscover);
+        btnYear.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String[][] opts = new String[FILTER_YEARS.length][2];
+                for (int i = 0; i < FILTER_YEARS.length; i++) {
+                    opts[i][0] = FILTER_YEARS[i];
+                    opts[i][1] = "Tất cả".equals(FILTER_YEARS[i]) ? "" : FILTER_YEARS[i];
+                }
+                showLuxuryFilterPicker("CHỌN NĂM PHÁT HÀNH", opts, currentSelectedYear, new Runnable() {
+                    @Override
+                    public void run() {
+                        currentSeeAllPage = 1;
+                        renderCompactLuxuryFilterBar();
+                        loadSeeAllData();
+                    }
+                }, true);
+            }
+        });
+        filterYearContainer.addView(btnYear);
+
+        // 2. Sleek Genre Selector Pill
+        TextView btnGenre = createLuxuryFilterPill(
+                "Thể loại  •  " + genreDisplay + "  ▾",
+                !currentSelectedGenre.isEmpty(),
+                density
+        );
+        btnGenre.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showLuxuryFilterPicker("CHỌN THỂ LOẠI", FILTER_GENRES, currentSelectedGenre, new Runnable() {
+                    @Override
+                    public void run() {
+                        currentSeeAllPage = 1;
+                        renderCompactLuxuryFilterBar();
+                        loadSeeAllData();
+                    }
+                }, false);
+            }
+        });
+        filterYearContainer.addView(btnGenre);
+
+        // 3. Reset Pill (only visible when a filter is active)
+        if (!currentSelectedYear.isEmpty() || !currentSelectedGenre.isEmpty()) {
+            TextView btnReset = createLuxuryFilterPill("Đặt lại", false, density);
+            btnReset.setTextColor(0xfff87171);
+            btnReset.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    currentSelectedGenre = genre[1];
                     currentSelectedYear = "";
+                    currentSelectedGenre = "";
                     currentSeeAllPage = 1;
-                    setupFilterYears();
-                    setupFilterGenres();
+                    renderCompactLuxuryFilterBar();
                     loadSeeAllData();
                 }
             });
-            filterGenreContainer.addView(tag);
+            filterYearContainer.addView(btnReset);
+        }
+    }
+
+    private TextView createLuxuryFilterPill(String label, boolean isActive, float density) {
+        TextView pill = new TextView(this);
+        pill.setText(label);
+        pill.setFocusable(true);
+        pill.setClickable(true);
+        pill.setGravity(android.view.Gravity.CENTER);
+        pill.setTextSize(13f);
+        applyAppFont(pill, true);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                (int) (38 * density)
+        );
+        lp.setMargins(0, 0, (int) (12 * density), 0);
+        pill.setLayoutParams(lp);
+        pill.setPadding((int) (18 * density), 0, (int) (18 * density), 0);
+        pill.setBackgroundResource(R.drawable.btn_tab_background);
+        pill.setSelected(isActive);
+        pill.setTextColor(isActive ? 0xffe8c77b : 0xffd2cabd);
+        setupFocusScale(pill);
+        return pill;
+    }
+
+    private void showLuxuryFilterPicker(String heading, final String[][] options, final String currentVal,
+                                        final Runnable onPicked, final boolean isYearPicker) {
+        float density = getResources().getDisplayMetrics().density;
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundResource(R.drawable.bg_luxury_dialog);
+        int pad = (int) (26 * density);
+        root.setPadding(pad, pad, pad, pad);
+        root.setClipChildren(false);
+        root.setClipToPadding(false);
+
+        TextView eyebrow = new TextView(this);
+        eyebrow.setText(heading);
+        eyebrow.setTextColor(0xffd4a853);
+        eyebrow.setTextSize(11.5f);
+        eyebrow.setLetterSpacing(0.12f);
+        applyAppFont(eyebrow, true);
+        LinearLayout.LayoutParams eyeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        eyeLp.bottomMargin = (int) (16 * density);
+        eyebrow.setLayoutParams(eyeLp);
+        root.addView(eyebrow);
+
+        final android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                .setView(root)
+                .setCancelable(true)
+                .create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
+
+        // Clean 3-column grid of sleek borderless Luxury pills
+        int cols = 3;
+        View initialFocus = null;
+        for (int i = 0; i < options.length; i += cols) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setClipChildren(false);
+            row.setClipToPadding(false);
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    (int) (420 * density), ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowLp.bottomMargin = (int) (10 * density);
+            row.setLayoutParams(rowLp);
+
+            for (int j = i; j < i + cols && j < options.length; j++) {
+                final String optLabel = options[j][0];
+                final String optVal = options[j][1];
+                final boolean selected = optVal.equals(currentVal);
+
+                final TextView chip = new TextView(this);
+                chip.setText(optLabel);
+                chip.setFocusable(true);
+                chip.setClickable(true);
+                chip.setGravity(android.view.Gravity.CENTER);
+                chip.setTextSize(13f);
+                applyAppFont(chip, true);
+                chip.setBackgroundResource(R.drawable.btn_tab_background);
+                chip.setSelected(selected);
+                chip.setTextColor(selected ? 0xffe8c77b : 0xfff4efe6);
+
+                LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(0, (int) (40 * density), 1f);
+                if (j < i + cols - 1) chipLp.rightMargin = (int) (10 * density);
+                chip.setLayoutParams(chipLp);
+
+                chip.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                    @Override
+                    public void onFocusChange(View v, boolean hasFocus) {
+                        v.animate().scaleX(hasFocus ? 1.05f : 1.0f).scaleY(hasFocus ? 1.05f : 1.0f).setDuration(140).start();
+                        chip.setTextColor(hasFocus ? 0xff0e0c09 : (selected ? 0xffe8c77b : 0xfff4efe6));
+                    }
+                });
+                chip.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (isYearPicker) {
+                            currentSelectedYear = optVal;
+                            if (!isSeeAllVietnamMode) currentSelectedGenre = "";
+                        } else {
+                            currentSelectedGenre = optVal;
+                            if (!isSeeAllVietnamMode) currentSelectedYear = "";
+                        }
+                        dialog.dismiss();
+                        if (onPicked != null) onPicked.run();
+                    }
+                });
+
+                if (selected || initialFocus == null) {
+                    initialFocus = chip;
+                }
+                row.addView(chip);
+            }
+            root.addView(row);
+        }
+
+        dialog.show();
+        if (initialFocus != null) {
+            initialFocus.requestFocus();
         }
     }
 

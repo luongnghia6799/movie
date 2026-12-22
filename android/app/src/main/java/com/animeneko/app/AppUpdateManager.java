@@ -2,15 +2,18 @@ package com.animeneko.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.ProgressDialog;
-import android.content.DialogInterface;
 import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.widget.Toast;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 
 import androidx.core.content.FileProvider;
 
@@ -26,8 +29,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Checks GitHub Releases (luongnghia6799/movie) using commit SHA & tag version,
- * and downloads + installs the latest release APK directly on Android TV / Mobile.
+ * 100% Custom Luxury Cinema GitHub Release Updater (zero Android TV OS Toast / AlertDialog / ProgressDialog).
+ * Compares both release tag version and exact commit SHA against BuildConfig.GIT_COMMIT_SHA.
  */
 public class AppUpdateManager {
     private static final String REPO = "luongnghia6799/movie";
@@ -42,11 +45,81 @@ public class AppUpdateManager {
         return "v" + BuildConfig.VERSION_NAME;
     }
 
+    private static class LuxuryUpdateDialog {
+        final AlertDialog dialog;
+        final TextView eyebrow;
+        final TextView title;
+        final TextView meta;
+        final TextView message;
+        final View progressGroup;
+        final ProgressBar progressBar;
+        final TextView percent;
+        final TextView btnPrimary;
+        final TextView btnSecondary;
+
+        LuxuryUpdateDialog(Activity activity) {
+            View v = LayoutInflater.from(activity).inflate(R.layout.dialog_update_luxury, null);
+            eyebrow = v.findViewById(R.id.txtUpdateEyebrow);
+            title = v.findViewById(R.id.txtUpdateTitle);
+            meta = v.findViewById(R.id.txtUpdateMeta);
+            message = v.findViewById(R.id.txtUpdateMessage);
+            progressGroup = v.findViewById(R.id.updateProgressGroup);
+            progressBar = v.findViewById(R.id.updateProgressBar);
+            percent = v.findViewById(R.id.txtUpdatePercent);
+            btnPrimary = v.findViewById(R.id.btnUpdatePrimary);
+            btnSecondary = v.findViewById(R.id.btnUpdateSecondary);
+
+            dialog = new AlertDialog.Builder(activity)
+                    .setView(v)
+                    .setCancelable(true)
+                    .create();
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            }
+
+            if (btnPrimary != null) {
+                btnPrimary.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                    @Override
+                    public void onFocusChange(View view, boolean hasFocus) {
+                        view.animate().scaleX(hasFocus ? 1.04f : 1.0f).scaleY(hasFocus ? 1.04f : 1.0f).setDuration(150).start();
+                    }
+                });
+            }
+            if (btnSecondary != null) {
+                btnSecondary.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                    @Override
+                    public void onFocusChange(View view, boolean hasFocus) {
+                        view.animate().scaleX(hasFocus ? 1.04f : 1.0f).scaleY(hasFocus ? 1.04f : 1.0f).setDuration(150).start();
+                        btnSecondary.setTextColor(hasFocus ? 0xff0e0c09 : 0xfff4efe6);
+                    }
+                });
+                btnSecondary.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View view) {
+                        dialog.dismiss();
+                    }
+                });
+            }
+        }
+    }
+
     public static void checkForUpdates(final Activity activity, final boolean userInitiated) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
 
-        if (userInitiated) {
-            Toast.makeText(activity, "Đang kiểm tra bản cập nhật...", Toast.LENGTH_SHORT).show();
+        final LuxuryUpdateDialog checkingUi = userInitiated ? new LuxuryUpdateDialog(activity) : null;
+        if (checkingUi != null) {
+            checkingUi.eyebrow.setText("KIỂM TRA PHIÊN BẢN");
+            checkingUi.title.setText("Đang kiểm tra cập nhật");
+            checkingUi.meta.setVisibility(View.VISIBLE);
+            checkingUi.meta.setText("Hiện tại: " + getLocalVersionLabel());
+            checkingUi.message.setText("Đang đối chiếu mã SHA & bản phát hành mới nhất từ GitHub...");
+            checkingUi.progressGroup.setVisibility(View.VISIBLE);
+            checkingUi.progressBar.setIndeterminate(true);
+            checkingUi.percent.setText("Đang kết nối...");
+            checkingUi.btnPrimary.setVisibility(View.GONE);
+            checkingUi.btnSecondary.setText("Đóng");
+            checkingUi.dialog.show();
+            checkingUi.btnSecondary.requestFocus();
         }
 
         new Thread(new Runnable() {
@@ -55,7 +128,10 @@ public class AppUpdateManager {
                 try {
                     String releaseJson = httpGet(LATEST_RELEASE_API);
                     if (releaseJson == null || releaseJson.isEmpty()) {
-                        notifyUpToDateOrError(activity, userInitiated, "Không thể kết nối GitHub Releases.");
+                        showStatusOnUi(activity, checkingUi, userInitiated,
+                                "KHÔNG THỂ KẾT NỐI",
+                                "Lỗi kiểm tra cập nhật",
+                                "Không thể kết nối tới GitHub Releases. Vui lòng thử lại sau.");
                         return;
                     }
 
@@ -64,7 +140,6 @@ public class AppUpdateManager {
                     final String releaseTitle = rel.optString("name", tagName).trim();
                     final String releaseNotes = rel.optString("body", "").trim();
 
-                    // Find APK asset download URL
                     String apkUrl = "";
                     String assetSha256 = "";
                     JSONArray assets = rel.optJSONArray("assets");
@@ -82,11 +157,13 @@ public class AppUpdateManager {
                     }
 
                     if (apkUrl.isEmpty()) {
-                        notifyUpToDateOrError(activity, userInitiated, "Chưa có file APK trên bản phát hành mới nhất.");
+                        showStatusOnUi(activity, checkingUi, userInitiated,
+                                "CHƯA CÓ BẢN CÀI ĐẶT",
+                                "Chưa có file APK",
+                                "Bản phát hành mới nhất chưa đính kèm file APK.");
                         return;
                     }
 
-                    // Resolve the exact commit SHA of the release tag via GitHub Git Ref API
                     String remoteSha = resolveTagCommitSha(tagName);
                     if (remoteSha.isEmpty()) {
                         String targetCommitish = rel.optString("target_commitish", "").trim();
@@ -104,7 +181,6 @@ public class AppUpdateManager {
                     if (versionCmp > 0) {
                         isNewer = true;
                     } else if (versionCmp == 0 && !localSha.isEmpty() && !shortRemoteSha.isEmpty()) {
-                        // Same version tag, check if commit SHA changed (re-published build)
                         if (!remoteSha.toLowerCase().startsWith(localSha.toLowerCase())
                                 && !localSha.toLowerCase().startsWith(shortRemoteSha.toLowerCase())) {
                             isNewer = true;
@@ -119,20 +195,191 @@ public class AppUpdateManager {
                             @Override
                             public void run() {
                                 if (!activity.isFinishing() && !activity.isDestroyed()) {
-                                    showUpdateDialog(activity, releaseTitle, tagName, finalShaDisplay, releaseNotes, finalApkUrl);
+                                    showUpdateAvailableDialog(activity, checkingUi, releaseTitle, tagName, finalShaDisplay, releaseNotes, finalApkUrl);
                                 }
                             }
                         });
                     } else {
-                        notifyUpToDateOrError(activity, userInitiated,
-                                "Bạn đang dùng bản mới nhất " + getLocalVersionLabel());
+                        showStatusOnUi(activity, checkingUi, userInitiated,
+                                "ĐÃ CẬP NHẬT MỚI NHẤT",
+                                "Bạn đang dùng bản mới nhất",
+                                "Phiên bản " + getLocalVersionLabel() + " đã khớp với bản phát hành mới nhất trên GitHub.");
                     }
-                } catch (Exception e) {
+                } catch (final Exception e) {
                     e.printStackTrace();
-                    notifyUpToDateOrError(activity, userInitiated, "Lỗi kiểm tra cập nhật: " + e.getMessage());
+                    showStatusOnUi(activity, checkingUi, userInitiated,
+                            "LỖI KIỂM TRA",
+                            "Không thể kiểm tra cập nhật",
+                            "Chi tiết: " + e.getMessage());
                 }
             }
         }).start();
+    }
+
+    private static void showStatusOnUi(final Activity activity, final LuxuryUpdateDialog existingUi,
+                                       final boolean userInitiated, final String eyebrowText,
+                                       final String titleText, final String bodyText) {
+        if (!userInitiated) return;
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                LuxuryUpdateDialog ui = existingUi != null ? existingUi : new LuxuryUpdateDialog(activity);
+                ui.eyebrow.setText(eyebrowText);
+                ui.title.setText(titleText);
+                ui.meta.setVisibility(View.VISIBLE);
+                ui.meta.setText("Phiên bản: " + getLocalVersionLabel());
+                ui.message.setText(bodyText);
+                ui.progressGroup.setVisibility(View.GONE);
+                ui.btnPrimary.setVisibility(View.GONE);
+                ui.btnSecondary.setText("Đóng");
+                if (!ui.dialog.isShowing()) {
+                    ui.dialog.show();
+                }
+                ui.btnSecondary.requestFocus();
+            }
+        });
+    }
+
+    private static void showUpdateAvailableDialog(final Activity activity, final LuxuryUpdateDialog existingUi,
+                                                  String title, String tag, String sha,
+                                                  String notes, final String apkUrl) {
+        final LuxuryUpdateDialog ui = existingUi != null ? existingUi : new LuxuryUpdateDialog(activity);
+        ui.eyebrow.setText("CẬP NHẬT MỚI KHẢ DỤNG");
+        ui.title.setText(title);
+        String metaText = "Bản mới: " + tag + (sha != null && !sha.isEmpty() ? " (" + sha + ")" : "")
+                + "  •  Hiện tại: " + getLocalVersionLabel();
+        ui.meta.setVisibility(View.VISIBLE);
+        ui.meta.setText(metaText);
+
+        String cleanNotes = notes != null ? notes.replace("##", "").replace("**", "").trim() : "";
+        if (cleanNotes.length() > 380) cleanNotes = cleanNotes.substring(0, 380) + "...";
+        ui.message.setText(cleanNotes.isEmpty() ? "Đã có phiên bản mới với nhiều cải tiến hiệu năng và giao diện." : cleanNotes);
+
+        ui.progressGroup.setVisibility(View.GONE);
+        ui.btnPrimary.setVisibility(View.VISIBLE);
+        ui.btnPrimary.setText("Tải & Cài đặt");
+        ui.btnSecondary.setText("Để sau");
+        ui.btnPrimary.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                downloadAndInstallApk(activity, ui, apkUrl);
+            }
+        });
+
+        if (!ui.dialog.isShowing()) {
+            ui.dialog.show();
+        }
+        ui.btnPrimary.requestFocus();
+    }
+
+    private static void downloadAndInstallApk(final Activity activity, final LuxuryUpdateDialog ui, final String apkUrl) {
+        ui.dialog.setCancelable(false);
+        ui.eyebrow.setText("ĐANG TẢI BẢN CẬP NHẬT");
+        ui.title.setText("Đang tải gói cài đặt APK");
+        ui.message.setText("Vui lòng giữ ứng dụng mở trong lúc tải về...");
+        ui.progressGroup.setVisibility(View.VISIBLE);
+        ui.progressBar.setIndeterminate(false);
+        ui.progressBar.setProgress(0);
+        ui.percent.setText("0%");
+        ui.btnPrimary.setVisibility(View.GONE);
+        ui.btnSecondary.setVisibility(View.GONE);
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                HttpURLConnection conn = null;
+                try {
+                    URL url = new URL(apkUrl);
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(30000);
+                    conn.setInstanceFollowRedirects(true);
+                    conn.setRequestProperty("User-Agent", "LyangMovie-AndroidTV");
+                    conn.connect();
+
+                    final int total = conn.getContentLength();
+                    File dir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    if (dir == null) dir = activity.getCacheDir();
+                    if (!dir.exists()) dir.mkdirs();
+                    final File apkFile = new File(dir, "lyangmovie-update.apk");
+
+                    InputStream in = conn.getInputStream();
+                    FileOutputStream out = new FileOutputStream(apkFile);
+                    byte[] buf = new byte[16384];
+                    long downloaded = 0;
+                    int len;
+                    int lastPct = -1;
+                    while ((len = in.read(buf)) != -1) {
+                        out.write(buf, 0, len);
+                        downloaded += len;
+                        if (total > 0) {
+                            final int pct = (int) ((downloaded * 100L) / total);
+                            final float mbDone = downloaded / (1024f * 1024f);
+                            final float mbTotal = total / (1024f * 1024f);
+                            if (pct != lastPct) {
+                                lastPct = pct;
+                                mainHandler.post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        ui.progressBar.setProgress(pct);
+                                        ui.percent.setText(String.format(java.util.Locale.US, "%.1f / %.1f MB  •  %d%%", mbDone, mbTotal, pct));
+                                    }
+                                });
+                            }
+                        }
+                    }
+                    out.flush();
+                    out.close();
+                    in.close();
+
+                    mainHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            try { ui.dialog.dismiss(); } catch (Exception ignored) {}
+                            installApk(activity, apkFile);
+                        }
+                    });
+                } catch (final Exception e) {
+                    e.printStackTrace();
+                    mainHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            ui.dialog.setCancelable(true);
+                            ui.btnSecondary.setVisibility(View.VISIBLE);
+                            showStatusOnUi(activity, ui, true,
+                                    "TẢI THẤT BẠI",
+                                    "Không thể tải bản cập nhật",
+                                    "Lỗi: " + e.getMessage());
+                        }
+                    });
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            }
+        }).start();
+    }
+
+    private static void installApk(final Activity activity, File apkFile) {
+        try {
+            Uri apkUri;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                apkUri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", apkFile);
+            } else {
+                apkUri = Uri.fromFile(apkFile);
+            }
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            activity.startActivity(intent);
+        } catch (Exception e) {
+            e.printStackTrace();
+            showStatusOnUi(activity, null, true,
+                    "LỖI CÀI ĐẶT",
+                    "Không thể mở trình cài đặt",
+                    "Vui lòng cấp quyền cài đặt ứng dụng không rõ nguồn gốc cho LyangMovie.\nChi tiết: " + e.getMessage());
+        }
     }
 
     private static String resolveTagCommitSha(String tagName) {
@@ -147,7 +394,6 @@ public class AppUpdateManager {
             String type = obj.optString("type", "");
             String sha = obj.optString("sha", "");
             if ("tag".equals(type) && !sha.isEmpty()) {
-                // Annotated tag -> dereference to commit SHA
                 String tagJson = httpGet("https://api.github.com/repos/" + REPO + "/git/tags/" + sha);
                 if (tagJson != null && !tagJson.isEmpty()) {
                     JSONObject tagObj = new JSONObject(tagJson);
@@ -181,142 +427,6 @@ public class AppUpdateManager {
             if (rv != lv) return Integer.compare(rv, lv);
         }
         return 0;
-    }
-
-    private static void notifyUpToDateOrError(final Activity activity, final boolean userInitiated, final String msg) {
-        if (!userInitiated) return;
-        mainHandler.post(new Runnable() {
-            @Override
-            public void run() {
-                if (!activity.isFinishing() && !activity.isDestroyed()) {
-                    Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
-                }
-            }
-        });
-    }
-
-    private static void showUpdateDialog(final Activity activity, String title, String tag, String sha,
-                                         String notes, final String apkUrl) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("Phiên bản mới: ").append(tag);
-        if (sha != null && !sha.isEmpty()) {
-            sb.append(" (SHA: ").append(sha).append(")");
-        }
-        sb.append("\nPhiên bản hiện tại: ").append(getLocalVersionLabel());
-        if (notes != null && !notes.isEmpty()) {
-            String cleanNotes = notes.replace("##", "").replace("**", "").trim();
-            if (cleanNotes.length() > 420) cleanNotes = cleanNotes.substring(0, 420) + "...";
-            sb.append("\n\n").append(cleanNotes);
-        }
-
-        new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("CẬP NHẬT MỚI • " + title)
-                .setMessage(sb.toString())
-                .setPositiveButton("Tải & Cài đặt", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        downloadAndInstallApk(activity, apkUrl);
-                    }
-                })
-                .setNegativeButton("Để sau", null)
-                .show();
-    }
-
-    private static void downloadAndInstallApk(final Activity activity, final String apkUrl) {
-        final ProgressDialog progress = new ProgressDialog(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert);
-        progress.setTitle("Đang tải bản cập nhật");
-        progress.setMessage("Vui lòng chờ trong giây lát...");
-        progress.setIndeterminate(false);
-        progress.setMax(100);
-        progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
-        progress.setCancelable(false);
-        progress.show();
-
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                HttpURLConnection conn = null;
-                try {
-                    URL url = new URL(apkUrl);
-                    conn = (HttpURLConnection) url.openConnection();
-                    conn.setConnectTimeout(15000);
-                    conn.setReadTimeout(30000);
-                    conn.setInstanceFollowRedirects(true);
-                    conn.setRequestProperty("User-Agent", "LyangMovie-AndroidTV");
-                    conn.connect();
-
-                    int total = conn.getContentLength();
-                    File dir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                    if (dir == null) dir = activity.getCacheDir();
-                    if (!dir.exists()) dir.mkdirs();
-                    final File apkFile = new File(dir, "lyangmovie-update.apk");
-
-                    InputStream in = conn.getInputStream();
-                    FileOutputStream out = new FileOutputStream(apkFile);
-                    byte[] buf = new byte[16384];
-                    long downloaded = 0;
-                    int len;
-                    int lastPct = -1;
-                    while ((len = in.read(buf)) != -1) {
-                        out.write(buf, 0, len);
-                        downloaded += len;
-                        if (total > 0) {
-                            final int pct = (int) ((downloaded * 100L) / total);
-                            if (pct != lastPct) {
-                                lastPct = pct;
-                                mainHandler.post(new Runnable() {
-                                    @Override
-                                    public void run() {
-                                        progress.setProgress(pct);
-                                    }
-                                });
-                            }
-                        }
-                    }
-                    out.flush();
-                    out.close();
-                    in.close();
-
-                    mainHandler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            try { progress.dismiss(); } catch (Exception ignored) {}
-                            installApk(activity, apkFile);
-                        }
-                    });
-                } catch (final Exception e) {
-                    e.printStackTrace();
-                    mainHandler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            try { progress.dismiss(); } catch (Exception ignored) {}
-                            Toast.makeText(activity, "Tải bản cập nhật thất bại: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                        }
-                    });
-                } finally {
-                    if (conn != null) conn.disconnect();
-                }
-            }
-        }).start();
-    }
-
-    private static void installApk(Activity activity, File apkFile) {
-        try {
-            Uri apkUri;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                apkUri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", apkFile);
-            } else {
-                apkUri = Uri.fromFile(apkFile);
-            }
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            activity.startActivity(intent);
-        } catch (Exception e) {
-            e.printStackTrace();
-            Toast.makeText(activity, "Không thể mở trình cài đặt APK: " + e.getMessage(), Toast.LENGTH_LONG).show();
-        }
     }
 
     private static String httpGet(String urlStr) throws Exception {

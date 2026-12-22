@@ -220,48 +220,37 @@ public class DetailActivity extends Activity {
     }
 
     private void scrollToView(final View view) {
-        if (detailScrollView == null || view == null) return;
-        view.post(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    int[] viewLocation = new int[2];
-                    view.getLocationOnScreen(viewLocation);
-                    
-                    int[] scrollLocation = new int[2];
-                    detailScrollView.getLocationOnScreen(scrollLocation);
-                    
-                    int relativeTop = viewLocation[1] - scrollLocation[1];
-                    int screenH = detailScrollView.getHeight();
-                    if (screenH <= 0) screenH = getResources().getDisplayMetrics().heightPixels;
-                    
-                    int offset = (int) (120 * getResources().getDisplayMetrics().density);
-                    detailScrollView.smoothScrollBy(0, relativeTop - offset);
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
+        if (detailScrollView == null || view == null || detailScrollView.getChildCount() == 0) return;
+        try {
+            android.graphics.Rect rect = new android.graphics.Rect(0, 0, view.getWidth(), view.getHeight());
+            detailScrollView.offsetDescendantRectToMyCoords(view, rect);
+            int offset = (int) (110 * getResources().getDisplayMetrics().density);
+            int targetY = Math.max(0, rect.top - offset);
+            if (detailScrollView instanceof SmoothScrollView) {
+                ((SmoothScrollView) detailScrollView).smoothScrollToTargetY(targetY);
+            } else {
+                detailScrollView.smoothScrollTo(0, targetY);
             }
-        });
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
     private void scrollHorizontalToView(final HorizontalScrollView hsv, final View view) {
-        if (hsv == null || view == null) return;
-        view.post(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    int[] viewLoc = new int[2];
-                    view.getLocationOnScreen(viewLoc);
-                    int[] scrollLoc = new int[2];
-                    hsv.getLocationOnScreen(scrollLoc);
-                    int relativeLeft = viewLoc[0] - scrollLoc[0];
-                    int offset = (int) (60 * getResources().getDisplayMetrics().density);
-                    hsv.smoothScrollBy(relativeLeft - offset, 0);
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
+        if (hsv == null || view == null || hsv.getChildCount() == 0) return;
+        try {
+            android.graphics.Rect rect = new android.graphics.Rect(0, 0, view.getWidth(), view.getHeight());
+            hsv.offsetDescendantRectToMyCoords(view, rect);
+            int leadMargin = (int) (40 * getResources().getDisplayMetrics().density);
+            int targetX = Math.max(0, rect.left - leadMargin);
+            if (hsv instanceof SmoothHorizontalScrollView) {
+                ((SmoothHorizontalScrollView) hsv).smoothScrollToTargetX(targetX);
+            } else {
+                hsv.smoothScrollTo(targetX, 0);
             }
-        });
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
     private static final android.view.animation.Interpolator FOCUS_INTERPOLATOR =
@@ -2132,7 +2121,9 @@ public class DetailActivity extends Activity {
                                 int leadMargin = (int) (36 * getResources().getDisplayMetrics().density);
                                 int maxScrollX = Math.max(0, relatedScrollView.getChildAt(0).getWidth() - relatedScrollView.getWidth());
                                 int targetX = Math.max(0, Math.min(hRect.left - leadMargin, maxScrollX));
-                                if (Math.abs(targetX - currentX) > (int) (8 * getResources().getDisplayMetrics().density)) {
+                                if (relatedScrollView instanceof SmoothHorizontalScrollView) {
+                                    ((SmoothHorizontalScrollView) relatedScrollView).smoothScrollToTargetX(targetX);
+                                } else if (Math.abs(targetX - currentX) > (int) (8 * getResources().getDisplayMetrics().density)) {
                                     if (activeRelatedScrollAnim != null) activeRelatedScrollAnim.cancel();
                                     activeRelatedScrollAnim = android.animation.ObjectAnimator.ofInt(relatedScrollView, "scrollX", currentX, targetX);
                                     activeRelatedScrollAnim.setDuration(220);
@@ -2414,10 +2405,8 @@ public class DetailActivity extends Activity {
             }
 
             LayoutInflater inflater = LayoutInflater.from(DetailActivity.this);
-            LinearLayout currentRow = null;
             final boolean usePreviewCards = totalEpisodes > 1;
-            int itemsPerRow = usePreviewCards ? 4 : 6;
-            int renderIndex = 0;
+            final float density = getResources().getDisplayMetrics().density;
 
             final int renderGen = ++currentEpisodeRenderGen;
             episodeThumbViews.clear();
@@ -2434,22 +2423,26 @@ public class DetailActivity extends Activity {
                 namesList.add(epObj.getString("name"));
             }
 
+            // Single horizontal 60Hz VSync carousel for episodes (no tiring multi-row vertical scrolling!)
+            final SmoothHorizontalScrollView epHScroll = new SmoothHorizontalScrollView(DetailActivity.this);
+            epHScroll.setHorizontalScrollBarEnabled(false);
+            epHScroll.setClipChildren(false);
+            epHScroll.setClipToPadding(false);
+            epHScroll.setPadding(0, (int) (6 * density), 0, (int) (10 * density));
+            LinearLayout.LayoutParams hScrollLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            epHScroll.setLayoutParams(hScrollLp);
+
+            LinearLayout epHorizontalRow = new LinearLayout(DetailActivity.this);
+            epHorizontalRow.setOrientation(LinearLayout.HORIZONTAL);
+            epHorizontalRow.setClipChildren(false);
+            epHorizontalRow.setClipToPadding(false);
+            epHScroll.addView(epHorizontalRow);
+            episodesLayoutContainer.addView(epHScroll);
+
             for (int i = startItem; i < endItem; i++) {
-                if (renderIndex % itemsPerRow == 0) {
-                    currentRow = new LinearLayout(DetailActivity.this);
-                    currentRow.setOrientation(LinearLayout.HORIZONTAL);
-                    currentRow.setClipChildren(false);
-                    currentRow.setClipToPadding(false);
-
-                    LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    );
-                    rowParams.setMargins(0, 0, 0, (int) (12 * getResources().getDisplayMetrics().density));
-                    currentRow.setLayoutParams(rowParams);
-                    episodesLayoutContainer.addView(currentRow);
-                }
-
                 final JSONObject item = items.getJSONObject(i);
                 final String epName = item.getString("name");
                 final int position = i;
@@ -2459,14 +2452,13 @@ public class DetailActivity extends Activity {
                 final TextView text;
                 View focusTarget;
                 if (usePreviewCards) {
-                    card = inflater.inflate(R.layout.item_episode_card, currentRow, false);
+                    card = inflater.inflate(R.layout.item_episode_card, epHorizontalRow, false);
                     text = card.findViewById(R.id.episodeText);
                     ImageView epThumb = card.findViewById(R.id.episodeThumb);
                     TextView epSub = card.findViewById(R.id.episodeSubTitle);
                     applyAppFont(text, true);
                     applyAppFont(epSub, false);
 
-                    // Immediate fallback image so cards render cleanly before TMDb still loads
                     if (epThumb != null && thumbUrl != null && !thumbUrl.isEmpty()) {
                         NetworkUtils.loadImage(thumbUrl, epThumb, 280, 158);
                     }
@@ -2474,7 +2466,7 @@ public class DetailActivity extends Activity {
                     if (epSub != null) episodeSubtitleViews.put(epNumber1Based, epSub);
                     focusTarget = card;
                 } else {
-                    card = inflater.inflate(R.layout.item_episode, currentRow, false);
+                    card = inflater.inflate(R.layout.item_episode, epHorizontalRow, false);
                     text = card.findViewById(R.id.episodeText);
                     applyAppFont(text, true);
                     focusTarget = text;
@@ -2494,24 +2486,45 @@ public class DetailActivity extends Activity {
                     if (!usePreviewCards) text.setBackgroundResource(R.drawable.bg_episode_watched);
                 } else {
                     text.setText(displayText);
-                    text.setTextColor(0xfff8fafc);
+                    text.setTextColor(0xfff4efe6);
                     if (!usePreviewCards) text.setBackgroundResource(R.drawable.bg_episode_normal);
                 }
 
+                final View epSheen = card.findViewById(R.id.posterFocusSheen);
                 focusTarget.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                     @Override
-                    public void onFocusChange(View v, boolean hasFocus) {
+                    public void onFocusChange(final View v, boolean hasFocus) {
                         v.animate().cancel();
-                        float s = hasFocus ? 1.05f : 1.0f;
-                        v.animate().scaleX(s).scaleY(s).setDuration(hasFocus ? 200 : 160).setInterpolator(FOCUS_INTERPOLATOR).start();
+                        float s = hasFocus ? 1.06f : 1.0f;
+                        long dur = hasFocus ? 160L : 130L;
+                        v.animate().scaleX(s).scaleY(s).setDuration(dur).setInterpolator(FOCUS_INTERPOLATOR).start();
+                        if (epSheen != null) {
+                            epSheen.animate().cancel();
+                            if (hasFocus) {
+                                if (epSheen.getVisibility() != View.VISIBLE) {
+                                    epSheen.setAlpha(0f);
+                                    epSheen.setVisibility(View.VISIBLE);
+                                }
+                                epSheen.animate().alpha(1f).setDuration(dur).setInterpolator(FOCUS_INTERPOLATOR).withEndAction(null).start();
+                            } else if (epSheen.getVisibility() == View.VISIBLE) {
+                                epSheen.animate().alpha(0f).setDuration(dur).setInterpolator(FOCUS_INTERPOLATOR)
+                                    .withEndAction(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            if (!v.isFocused()) epSheen.setVisibility(View.GONE);
+                                        }
+                                    }).start();
+                            }
+                        }
                         if (hasFocus) {
-                            if (!usePreviewCards) text.setTextColor(0xff111318);
+                            if (!usePreviewCards) text.setTextColor(0xff0e0c09);
+                            scrollHorizontalToView(epHScroll, v);
                             scrollToView(v);
                         } else {
                             if (isWatched) {
                                 text.setTextColor(0xffe8c77b);
                             } else {
-                                text.setTextColor(0xfff8fafc);
+                                text.setTextColor(0xfff4efe6);
                             }
                         }
                     }
@@ -2537,32 +2550,12 @@ public class DetailActivity extends Activity {
                 });
 
                 LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
-                    0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    1.0f
+                    usePreviewCards ? (int) (212 * density) : ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
                 );
-                cardParams.setMargins(0, 0, (int) (10 * getResources().getDisplayMetrics().density), 0);
+                cardParams.setMargins(0, 0, (int) (14 * density), 0);
                 card.setLayoutParams(cardParams);
-                currentRow.addView(card);
-                renderIndex++;
-            }
-
-            // Pad empty slots in the last row to maintain consistent layout width
-            int renderedCount = endItem - startItem;
-            int remainder = renderedCount % itemsPerRow;
-            if (remainder > 0 && currentRow != null) {
-                int emptySlots = itemsPerRow - remainder;
-                for (int k = 0; k < emptySlots; k++) {
-                    View spacer = new View(DetailActivity.this);
-                    LinearLayout.LayoutParams spacerParams = new LinearLayout.LayoutParams(
-                        0,
-                        1,
-                        1.0f
-                    );
-                    spacerParams.setMargins(0, 0, (int) (10 * getResources().getDisplayMetrics().density), 0);
-                    spacer.setLayoutParams(spacerParams);
-                    currentRow.addView(spacer);
-                }
+                epHorizontalRow.addView(card);
             }
 
             // Trigger TMDb preview thumbnails & titles for the currently displayed page
