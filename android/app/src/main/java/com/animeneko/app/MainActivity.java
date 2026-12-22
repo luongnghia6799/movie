@@ -2159,9 +2159,18 @@ public class MainActivity extends Activity {
                 String rankStr = String.valueOf(i + 1);
                 txtRank.setText(rankStr);
                 if (rankStr.length() > 1) {
-                    txtRank.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 85f);
+                    txtRank.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 72f);
                 } else {
-                    txtRank.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 120f);
+                    txtRank.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 106f);
+                }
+                if (txtRank instanceof OutlineTextView) {
+                    if (i < 3) {
+                        // Top 1-3: Gleaming Champagne Gold
+                        ((OutlineTextView) txtRank).setLuxuryStyle(0xfff3d997, 0x44d4a853, 4.5f);
+                    } else {
+                        // Top 4-20: Burnished Antique Gold
+                        ((OutlineTextView) txtRank).setLuxuryStyle(0xffd4a853, 0x1ed4a853, 3.8f);
+                    }
                 }
                 txtTitle.setText(name);
                 bindLazyPoster(poster, thumbUrl, i < INITIAL_EAGER_ROW_POSTERS);
@@ -2190,7 +2199,7 @@ public class MainActivity extends Activity {
                 });
                 
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                        (int) (200 * getResources().getDisplayMetrics().density),
+                        (int) (218 * getResources().getDisplayMetrics().density),
                         ViewGroup.LayoutParams.WRAP_CONTENT
                 );
                 params.setMargins(0, 0, (int) (16 * getResources().getDisplayMetrics().density), 0);

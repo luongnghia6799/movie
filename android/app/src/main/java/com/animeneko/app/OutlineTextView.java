@@ -7,6 +7,9 @@ import android.util.AttributeSet;
 
 public class OutlineTextView extends androidx.appcompat.widget.AppCompatTextView {
     private boolean isDrawing = false;
+    private int strokeColor = 0xffd4a853; // Burnished Antique Gold
+    private int fillColor = 0x22d4a853;   // Soft Translucent Gold Glass
+    private float strokeWidthPx = 4.5f;
 
     public OutlineTextView(Context context) {
         super(context);
@@ -18,6 +21,13 @@ public class OutlineTextView extends androidx.appcompat.widget.AppCompatTextView
 
     public OutlineTextView(Context context, AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
+    }
+
+    public void setLuxuryStyle(int strokeColor, int fillColor, float strokeWidthPx) {
+        this.strokeColor = strokeColor;
+        this.fillColor = fillColor;
+        this.strokeWidthPx = strokeWidthPx;
+        invalidate();
     }
 
     @Override
@@ -37,23 +47,24 @@ public class OutlineTextView extends androidx.appcompat.widget.AppCompatTextView
     @Override
     protected void onDraw(Canvas canvas) {
         isDrawing = true;
-        
+
         int originalColor = getCurrentTextColor();
 
-        // 1. Draw outline stroke with a light gray border
+        // 1. Draw refined Luxury Gold outline stroke
         getPaint().setStyle(Paint.Style.STROKE);
-        getPaint().setStrokeWidth(8f);
-        setTextColor(0xccffffff); // semi-transparent white border
+        getPaint().setStrokeJoin(Paint.Join.ROUND);
+        getPaint().setStrokeWidth(strokeWidthPx);
+        setTextColor(strokeColor);
         super.onDraw(canvas);
 
-        // 2. Fill center with a highly translucent/transparent center
+        // 2. Fill center with warm translucent gold tint
         getPaint().setStyle(Paint.Style.FILL);
-        setTextColor(0x18ffffff); // transparent/glassmorphic center fill
+        setTextColor(fillColor);
         super.onDraw(canvas);
 
         // Restore original
         setTextColor(originalColor);
-        
+
         isDrawing = false;
     }
 }
