@@ -1113,6 +1113,19 @@ public class MainActivity extends Activity {
                     if (!isSidebarView(v) && activeTab != null) {
                         lastFocusedContentByTab.put(activeTab, new java.lang.ref.WeakReference<>(v));
                     }
+                    // Infinite scroll trigger for Discover / Phim Viet when focusing near the last 2 rows
+                    if (seeAllLayout != null && seeAllLayout.getVisibility() == View.VISIBLE
+                            && seeAllResultContainer != null && !isLoadingMoreSeeAll
+                            && currentSeeAllPage < totalSeeAllPages) {
+                        android.view.ViewParent rowParent = v.getParent();
+                        if (rowParent instanceof View && rowParent.getParent() == seeAllResultContainer) {
+                            int rowIdx = seeAllResultContainer.indexOfChild((View) rowParent);
+                            if (rowIdx >= seeAllResultContainer.getChildCount() - 2) {
+                                currentSeeAllPage++;
+                                loadSeeAllData(true);
+                            }
+                        }
+                    }
                     scheduleDeferredPreload(v);
                     if (!isLowRamDevice && backdropUrl != null && !backdropUrl.isEmpty()) {
                         updateDynamicBackdrop(backdropUrl, movieName, movieDesc);
@@ -2775,7 +2788,14 @@ public class MainActivity extends Activity {
     }
 
     private void populateSearchGrid(ArrayList<JSONObject> items, LinearLayout container) {
-        container.removeAllViews();
+        populateSearchGrid(items, container, false);
+    }
+
+    private void populateSearchGrid(ArrayList<JSONObject> items, LinearLayout container, boolean append) {
+        if (!append) {
+            container.removeAllViews();
+        }
+        int existingRowCount = container.getChildCount();
         int itemsPerRow = 6;
         int totalItems = items.size();
         for (int i = 0; i < totalItems; i += itemsPerRow) {
@@ -2909,7 +2929,7 @@ public class MainActivity extends Activity {
                     card.setNextFocusRightId(card.getId());
                 }
                 
-                if (i == 0) {
+                if (i == 0 && existingRowCount == 0) {
                     if (container.getId() == R.id.searchResultRowsContainer) {
                         card.setNextFocusUpId(R.id.searchEditText);
                     } else if (container.getId() == R.id.seeAllResultContainer) {
@@ -3674,15 +3694,34 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isLoadingMoreSeeAll = false;
+    private int totalSeeAllPages = 1;
+
     private void loadSeeAllData() {
-        progressBar.setVisibility(View.VISIBLE);
-        seeAllResultContainer.removeAllViews();
-        
+        loadSeeAllData(false);
+    }
+
+    private void loadSeeAllData(final boolean append) {
+        if (append && isLoadingMoreSeeAll) return;
+        isLoadingMoreSeeAll = true;
+        if (btnPrevPage != null) btnPrevPage.setVisibility(View.GONE);
+        if (btnNextPage != null) btnNextPage.setVisibility(View.GONE);
+
+        if (!append) {
+            progressBar.setVisibility(View.VISIBLE);
+            seeAllResultContainer.removeAllViews();
+            totalSeeAllPages = 1;
+        }
+        if (txtPageIndicator != null) {
+            txtPageIndicator.setText("Đang tải thêm phim...");
+            txtPageIndicator.setTextColor(0xff988f82);
+        }
+
         String url;
         if (isSeeAllVietnamMode) {
             StringBuilder sb = new StringBuilder();
             sb.append("https://phimapi.com/v1/api/danh-sach/").append(currentSeeAllType)
-              .append("?country=viet-nam&page=").append(currentSeeAllPage);
+              .append("?country=viet-nam&page=").append(currentSeeAllPage).append("&limit=12");
             if (!currentSelectedYear.isEmpty()) {
                 sb.append("&year=").append(currentSelectedYear);
             }
@@ -3691,94 +3730,78 @@ public class MainActivity extends Activity {
             }
             url = sb.toString();
         } else if (!currentSelectedYear.isEmpty()) {
-            url = "https://phimapi.com/v1/api/nam/" + currentSelectedYear + "?page=" + currentSeeAllPage;
+            url = "https://phimapi.com/v1/api/nam/" + currentSelectedYear + "?page=" + currentSeeAllPage + "&limit=12";
         } else if (!currentSelectedGenre.isEmpty()) {
-            url = "https://phimapi.com/v1/api/the-loai/" + currentSelectedGenre + "?page=" + currentSeeAllPage;
+            url = "https://phimapi.com/v1/api/the-loai/" + currentSelectedGenre + "?page=" + currentSeeAllPage + "&limit=12";
         } else {
             String baseApi = "kkphim".equals(homeSource) ? "https://phimapi.com/v1/api/danh-sach/" : "https://ophim1.com/v1/api/danh-sach/";
-            url = baseApi + currentSeeAllType + "?page=" + currentSeeAllPage;
+            url = baseApi + currentSeeAllType + "?page=" + currentSeeAllPage + ("kkphim".equals(homeSource) ? "&limit=12" : "");
         }
-        
-        final int seeAllSessionId = ++currentHomeLoadSessionId;
-        
+
+        final int seeAllSessionId = append ? currentHomeLoadSessionId : ++currentHomeLoadSessionId;
+
         NetworkUtils.fetchJson(url, new NetworkUtils.Callback<String>() {
             @Override
             public void onSuccess(String result) {
+                isLoadingMoreSeeAll = false;
                 if (seeAllSessionId != currentHomeLoadSessionId) return;
                 progressBar.setVisibility(View.GONE);
-                
+
                 try {
                     JSONObject root = new JSONObject(result);
                     JSONObject data = root.getJSONObject("data");
                     JSONArray items = data.getJSONArray("items");
-                    
+
                     JSONObject params = data.getJSONObject("params");
                     JSONObject pagination = params.getJSONObject("pagination");
                     int totalItems = pagination.getInt("totalItems");
-                    int totalItemsPerPage = pagination.getInt("totalItemsPerPage");
-                    final int totalPages = (int) Math.ceil((double) totalItems / totalItemsPerPage);
-                    
-                    if (txtPageIndicator != null) {
-                        txtPageIndicator.setText("Trang " + currentSeeAllPage + " / " + totalPages);
-                    }
-                    
+                    int totalItemsPerPage = Math.max(1, pagination.getInt("totalItemsPerPage"));
+                    totalSeeAllPages = (int) Math.ceil((double) totalItems / totalItemsPerPage);
+
                     String cdnImage = data.optString("APP_DOMAIN_CDN_IMAGE", "");
                     if (cdnImage.isEmpty()) {
                         cdnImage = root.optString("APP_DOMAIN_CDN_IMAGE", "");
                     }
-                    
+
                     ArrayList<JSONObject> listItems = new ArrayList<>();
                     for (int i = 0; i < items.length(); i++) {
                         JSONObject item = items.getJSONObject(i);
                         item.put("cdnImage", cdnImage);
                         listItems.add(item);
                     }
-                    populateSearchGrid(listItems, seeAllResultContainer);
-                    
-                    btnPrevPage.setEnabled(currentSeeAllPage > 1);
-                    btnPrevPage.setAlpha(currentSeeAllPage > 1 ? 1.0f : 0.4f);
-                    btnPrevPage.setFocusable(currentSeeAllPage > 1);
-                    
-                    btnNextPage.setEnabled(currentSeeAllPage < totalPages);
-                    btnNextPage.setAlpha(currentSeeAllPage < totalPages ? 1.0f : 0.4f);
-                    btnNextPage.setFocusable(currentSeeAllPage < totalPages);
-                    
-                    btnPrevPage.setOnClickListener(new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            if (currentSeeAllPage > 1) {
-                                currentSeeAllPage--;
-                                loadSeeAllData();
-                            }
+                    populateSearchGrid(listItems, seeAllResultContainer, append);
+
+                    if (txtPageIndicator != null) {
+                        if (currentSeeAllPage < totalSeeAllPages) {
+                            txtPageIndicator.setText("Lướt xuống để tải thêm  •  " + (seeAllResultContainer.getChildCount() * 6) + " / " + totalItems + " phim");
+                        } else {
+                            txtPageIndicator.setText("Đã hiển thị tất cả " + totalItems + " phim");
                         }
-                    });
-                    
-                    btnNextPage.setOnClickListener(new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            if (currentSeeAllPage < totalPages) {
-                                currentSeeAllPage++;
-                                loadSeeAllData();
-                            }
-                        }
-                    });
-                    
-                    if (seeAllLayout != null) {
-                        seeAllLayout.scrollTo(0, 0);
                     }
-                    focusActiveSeeAllCategoryTab();
-                    
+
+                    if (!append) {
+                        if (seeAllLayout != null) {
+                            seeAllLayout.scrollTo(0, 0);
+                        }
+                        focusActiveSeeAllCategoryTab();
+                    }
+
                 } catch (Exception e) {
                     e.printStackTrace();
-                    Toast.makeText(MainActivity.this, "Lỗi nạp danh sách phim", Toast.LENGTH_SHORT).show();
+                    if (!append) {
+                        Toast.makeText(MainActivity.this, "Lỗi nạp danh sách phim", Toast.LENGTH_SHORT).show();
+                    }
                 }
             }
-            
+
             @Override
             public void onFailure(Exception e) {
+                isLoadingMoreSeeAll = false;
                 if (seeAllSessionId != currentHomeLoadSessionId) return;
                 progressBar.setVisibility(View.GONE);
-                Toast.makeText(MainActivity.this, "Lỗi kết nối", Toast.LENGTH_SHORT).show();
+                if (txtPageIndicator != null) {
+                    txtPageIndicator.setText("Lỗi kết nối — thử lướt lại");
+                }
             }
         });
     }
