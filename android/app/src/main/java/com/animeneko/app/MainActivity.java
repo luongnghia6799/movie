@@ -61,6 +61,8 @@ public class MainActivity extends Activity {
     // Redesign Top Tabs and Containers
     private RelativeLayout headerLayout;
     private android.widget.ImageView btnTabHome, btnTabDiscover, btnTabVietnam, btnTabFavorites, btnTabHistory, btnTabAccount;
+    private View sidebarFocusPill, sidebarAccentBar;
+    private boolean hasPositionedSidebarIndicator = false;
     private android.widget.ImageView btnTabSearch;
     private boolean isSeeAllVietnamMode = false;
     private ScrollView homeScrollView, discoverLayout, searchLayout, seeAllLayout, favoritesLayout, historyLayout;
@@ -249,6 +251,8 @@ public class MainActivity extends Activity {
         btnTabHistory = findViewById(R.id.btnTabHistory);
         btnTabAccount = findViewById(R.id.btnTabAccount);
         btnTabSearch = findViewById(R.id.btnTabSearch);
+        sidebarFocusPill = findViewById(R.id.sidebarFocusPill);
+        sidebarAccentBar = findViewById(R.id.sidebarAccentBar);
         
         // Khởi tạo Firebase SDK Native & Tự động đăng nhập mặc định + Đồng bộ thời gian thực
         try {
@@ -875,6 +879,98 @@ public class MainActivity extends Activity {
         if (btnTabSearch != null) {
             btnTabSearch.setColorFilter(btnTabSearch.isFocused() ? 0xff0e0c09 : ("search".equals(activeTab) ? 0xffe8c77b : 0xffb8afa2));
         }
+        updateSidebarGlidingIndicator();
+    }
+
+    private void updateSidebarGlidingIndicator() {
+        if (headerLayout == null || sidebarFocusPill == null || sidebarAccentBar == null) return;
+
+        // Identify which sidebar button is currently focused (if any) and which is the active tab
+        View focusedTab = null;
+        View[] allTabs = new View[]{btnTabHome, btnTabDiscover, btnTabVietnam, btnTabFavorites, btnTabHistory, btnTabSearch, btnTabAccount};
+        for (View t : allTabs) {
+            if (t != null && t.isFocused()) {
+                focusedTab = t;
+                break;
+            }
+        }
+
+        View activeTabView = btnTabHome;
+        if ("discover".equals(activeTab)) activeTabView = btnTabDiscover;
+        else if ("vietnam".equals(activeTab)) activeTabView = btnTabVietnam;
+        else if ("favorites".equals(activeTab)) activeTabView = btnTabFavorites;
+        else if ("history".equals(activeTab)) activeTabView = btnTabHistory;
+        else if ("search".equals(activeTab)) activeTabView = btnTabSearch;
+
+        final View targetForBar = (focusedTab != null) ? focusedTab : activeTabView;
+        final View targetForPill = focusedTab;
+
+        if (targetForBar == null) return;
+
+        headerLayout.post(new Runnable() {
+            @Override
+            public void run() {
+                if (headerLayout == null || targetForBar == null || targetForBar.getHeight() == 0) return;
+
+                android.graphics.Rect barRect = new android.graphics.Rect(0, 0, targetForBar.getWidth(), targetForBar.getHeight());
+                headerLayout.offsetDescendantRectToMyCoords(targetForBar, barRect);
+                float barCenterY = (barRect.top + barRect.bottom) * 0.5f;
+                float barTargetY = barCenterY - headerLayout.getPaddingTop() - (sidebarAccentBar.getHeight() * 0.5f);
+
+                if (!hasPositionedSidebarIndicator) {
+                    hasPositionedSidebarIndicator = true;
+                    sidebarAccentBar.setTranslationY(barTargetY);
+                    sidebarAccentBar.setAlpha(1f);
+                    if (targetForPill != null) {
+                        float pillTargetY = barCenterY - headerLayout.getPaddingTop() - (sidebarFocusPill.getHeight() * 0.5f);
+                        sidebarFocusPill.setTranslationY(pillTargetY);
+                        sidebarFocusPill.setAlpha(1f);
+                        sidebarFocusPill.setScaleX(1.06f);
+                        sidebarFocusPill.setScaleY(1.06f);
+                    }
+                    return;
+                }
+
+                // 1. Glide Left Gold Accent Bar smoothly to the focused or active tab
+                sidebarAccentBar.animate().cancel();
+                sidebarAccentBar.animate()
+                        .translationY(barTargetY)
+                        .alpha(1f)
+                        .scaleY(targetForPill != null ? 1.15f : 0.85f)
+                        .setDuration(220)
+                        .setInterpolator(FOCUS_INTERPOLATOR)
+                        .start();
+
+                // 2. Glide Burnished Gold Focus Pill smoothly behind the focused icon (or fade out cleanly when leaving sidebar)
+                sidebarFocusPill.animate().cancel();
+                if (targetForPill != null) {
+                    android.graphics.Rect pillRect = new android.graphics.Rect(0, 0, targetForPill.getWidth(), targetForPill.getHeight());
+                    headerLayout.offsetDescendantRectToMyCoords(targetForPill, pillRect);
+                    float pillCenterY = (pillRect.top + pillRect.bottom) * 0.5f;
+                    float pillTargetY = pillCenterY - headerLayout.getPaddingTop() - (sidebarFocusPill.getHeight() * 0.5f);
+
+                    boolean isAccountAvatar = (targetForPill == btnTabAccount && FirebaseSyncManager.isUserLoggedIn());
+                    float targetScale = isAccountAvatar ? 1.16f : 1.06f;
+
+                    sidebarFocusPill.animate()
+                            .translationY(pillTargetY)
+                            .alpha(1f)
+                            .scaleX(targetScale)
+                            .scaleY(targetScale)
+                            .setDuration(210)
+                            .setInterpolator(FOCUS_INTERPOLATOR)
+                            .start();
+                } else {
+                    sidebarFocusPill.animate()
+                            .alpha(0f)
+                            .scaleX(0.82f)
+                            .scaleY(0.82f)
+                            .setDuration(160)
+                            .setInterpolator(FOCUS_INTERPOLATOR)
+                            .start();
+                }
+            }
+        });
     }
 
     private void updateAccountAvatar() {
