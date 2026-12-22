@@ -50,15 +50,20 @@ public class PlayerActivity extends Activity {
     private android.widget.ImageButton btnToggleAutoSkip;
     private boolean isAutoSkipEnabled = true;
 
-    // Timestamps in milliseconds (-1 means not detected)
+    // Timestamps in milliseconds (-1 means not detected; verified AniSkip / IntroDB only)
     private long opStartTimeMs = -1;
     private long opEndTimeMs = -1;
+    private long recapStartTimeMs = -1;
+    private long recapEndTimeMs = -1;
     private long edStartTimeMs = -1;
     private long edEndTimeMs = -1;
     private boolean hasAutoSkippedOp = false;
+    private boolean hasAutoSkippedRecap = false;
     private boolean hasAutoSkippedEd = false;
     private boolean hasFetchedSkipTimes = false;
+    private String skipSourceName = "";
     private int currentMalId = -1;
+    private String currentImdbId = "";
 
     private int currentSeason = 0;
     private int currentEpisode = 0;
@@ -598,125 +603,269 @@ public class PlayerActivity extends Activity {
     private void updateAutoSkipToggleUI() {
         if (btnToggleAutoSkip != null) {
             btnToggleAutoSkip.setSelected(isAutoSkipEnabled);
-            btnToggleAutoSkip.setColorFilter(isAutoSkipEnabled ? 0xff00f076 : 0xff94a3b8);
+            btnToggleAutoSkip.setColorFilter(isAutoSkipEnabled ? 0xffe8c77b : 0xff988f82);
         }
     }
 
     private void resetSkipState() {
         opStartTimeMs = -1;
         opEndTimeMs = -1;
+        recapStartTimeMs = -1;
+        recapEndTimeMs = -1;
         edStartTimeMs = -1;
         edEndTimeMs = -1;
         hasAutoSkippedOp = false;
+        hasAutoSkippedRecap = false;
         hasAutoSkippedEd = false;
         hasFetchedSkipTimes = false;
+        skipSourceName = "";
         if (skipButtonContainer != null) skipButtonContainer.setVisibility(View.GONE);
         if (txtAutoSkipNotice != null) txtAutoSkipNotice.setVisibility(View.GONE);
+    }
+
+    private int extractSeasonNumber(String title, String originTitle) {
+        if (currentSeason > 0) return currentSeason;
+        String combined = (originTitle != null ? originTitle : "") + " " + (title != null ? title : "");
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?:Season|Phần|SS|Part|S)\\s*0*(\\d+)", java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(combined);
+        if (m.find()) {
+            try { return Integer.parseInt(m.group(1)); } catch (Exception ignored) {}
+        }
+        return 1;
+    }
+
+    private String cleanSkipSearchTitle(String raw) {
+        if (raw == null) return "";
+        return raw.replaceAll("\\([^)]*\\)", " ")
+                .replaceAll("\\[[^]]*\\]", " ")
+                .replaceAll("(?i)(Phần|Season|SS|Part|Tập|Tap|Movie|Full|Vietsub|Thuyết Minh|Lồng Tiếng)\\s*\\d*", " ")
+                .replaceAll("[:\\-–_]", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+
+    private int resolveMalIdSynced(String cleanTitle, int seasonNumber) {
+        try {
+            String queryTerm = seasonNumber > 1 ? (cleanTitle + " Season " + seasonNumber) : cleanTitle;
+            org.json.JSONArray candidates = fetchJikanCandidates(queryTerm, true);
+            if ((candidates == null || candidates.length() == 0) && seasonNumber > 1) {
+                candidates = fetchJikanCandidates(cleanTitle, true);
+            }
+            if (candidates == null || candidates.length() == 0) {
+                candidates = fetchJikanCandidates(cleanTitle, false);
+            }
+            if (candidates == null || candidates.length() == 0) return -1;
+
+            String normQ = cleanTitle.toLowerCase();
+            int bestId = -1;
+            double bestScore = -1;
+            for (int i = 0; i < candidates.length(); i++) {
+                org.json.JSONObject item = candidates.optJSONObject(i);
+                if (item == null) continue;
+                int malId = item.optInt("mal_id", -1);
+                if (malId <= 0) continue;
+
+                java.util.ArrayList<String> titles = new java.util.ArrayList<>();
+                String t1 = item.optString("title", "");
+                String t2 = item.optString("title_english", "");
+                if (!t1.isEmpty()) titles.add(t1.toLowerCase());
+                if (!t2.isEmpty()) titles.add(t2.toLowerCase());
+                org.json.JSONArray syns = item.optJSONArray("title_synonyms");
+                if (syns != null) {
+                    for (int s = 0; s < syns.length(); s++) {
+                        String st = syns.optString(s, "");
+                        if (!st.isEmpty()) titles.add(st.toLowerCase());
+                    }
+                }
+
+                double score = 0;
+                boolean exact = false, starts = false, includes = false, hasSeason = false;
+                String sNum = String.valueOf(seasonNumber);
+                for (String t : titles) {
+                    if (t.equals(normQ)) exact = true;
+                    else if (t.startsWith(normQ)) starts = true;
+                    else if (t.contains(normQ)) includes = true;
+                    if (seasonNumber > 1 && t.contains(sNum)) hasSeason = true;
+                }
+                if (exact) score += 100;
+                else if (starts) score += 60;
+                else if (includes) score += 30;
+                if ("TV".equalsIgnoreCase(item.optString("type", ""))) score += 25;
+                if (hasSeason) score += 20;
+                score += Math.min(item.optInt("members", 0) / 100000.0, 15.0);
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestId = malId;
+                }
+            }
+            return bestId;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private org.json.JSONArray fetchJikanCandidates(String term, boolean onlyTv) {
+        try {
+            String url = "https://api.jikan.moe/v4/anime?q=" + java.net.URLEncoder.encode(term, "UTF-8")
+                    + "&limit=6" + (onlyTv ? "&type=tv" : "");
+            String resp = NetworkUtils.fetchString(url);
+            if (resp != null && !resp.isEmpty()) {
+                return new org.json.JSONObject(resp).optJSONArray("data");
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private String resolveImdbIdSynced(String cleanTitle) {
+        // 1. Try TVMaze (same as Web)
+        try {
+            String tvMazeUrl = "https://api.tvmaze.com/search/shows?q=" + java.net.URLEncoder.encode(cleanTitle, "UTF-8");
+            String resp = NetworkUtils.fetchString(tvMazeUrl);
+            if (resp != null && !resp.isEmpty()) {
+                org.json.JSONArray arr = new org.json.JSONArray(resp);
+                for (int i = 0; i < Math.min(arr.length(), 5); i++) {
+                    org.json.JSONObject show = arr.optJSONObject(i) != null ? arr.optJSONObject(i).optJSONObject("show") : null;
+                    org.json.JSONObject ext = show != null ? show.optJSONObject("externals") : null;
+                    String imdb = ext != null ? ext.optString("imdb", "") : "";
+                    if (imdb != null && !imdb.isEmpty() && !"null".equalsIgnoreCase(imdb)) {
+                        return imdb;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        // 2. Fallback to TMDb external_ids
+        try {
+            String tmdbSearch = "https://api.themoviedb.org/3/search/tv?api_key=e69622d0fb7be43d9fb5a287c80521ca&query="
+                    + java.net.URLEncoder.encode(cleanTitle, "UTF-8");
+            String tmdbResp = NetworkUtils.fetchString(tmdbSearch);
+            if (tmdbResp != null) {
+                org.json.JSONArray tmdbResults = new org.json.JSONObject(tmdbResp).optJSONArray("results");
+                if (tmdbResults != null && tmdbResults.length() > 0) {
+                    int tvId = tmdbResults.getJSONObject(0).optInt("id", 0);
+                    if (tvId > 0) {
+                        String extUrl = "https://api.themoviedb.org/3/tv/" + tvId + "/external_ids?api_key=e69622d0fb7be43d9fb5a287c80521ca";
+                        String extResp = NetworkUtils.fetchString(extUrl);
+                        if (extResp != null) {
+                            String imdb = new org.json.JSONObject(extResp).optString("imdb_id", "");
+                            if (imdb != null && !imdb.isEmpty() && !"null".equalsIgnoreCase(imdb)) {
+                                return imdb;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return "";
     }
 
     private void fetchAniSkipTimes() {
         if (hasFetchedSkipTimes) return;
         hasFetchedSkipTimes = true;
 
+        final String currentEpLabel = (names != null && currentIndex < names.size()) ? names.get(currentIndex) : "";
+        if (currentEpLabel != null && currentEpLabel.trim().matches("(?i)^(full|hd|fhd)$")) {
+            return;
+        }
+        final int episodeNum = extractEpisodeNumber();
+        final String origTitle = getIntent().getStringExtra("animeOriginalTitle");
+        final int seasonNumber = extractSeasonNumber(animeName, origTitle);
+        final String rawTitle = (origTitle != null && !origTitle.trim().isEmpty()) ? origTitle : animeName;
+        final String cleanTitle = cleanSkipSearchTitle(rawTitle);
+        if (cleanTitle.isEmpty()) return;
+
+        final long durationSec = (player != null && player.getDuration() > 60000) ? Math.round(player.getDuration() / 1000.0) : 0;
+
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    int episodeNum = extractEpisodeNumber();
-                    String queryTitle = getIntent().getStringExtra("animeOriginalTitle");
-                    if (queryTitle == null || queryTitle.trim().isEmpty()) {
-                        queryTitle = animeName;
-                    }
-                    if (queryTitle == null || queryTitle.trim().isEmpty()) return;
-
-                    // Clean search query from Vietnamese suffixes like "Phần 1", "Tập 1", "(Lồng Tiếng)", etc.
-                    String cleanTitle = queryTitle.replaceAll("(?i)(Phần|Season|SS|Part|Tập)\\s*\\d+", "")
-                        .replaceAll("\\(.*?\\)", "")
-                        .replaceAll("\\[.*?\\]", "")
-                        .trim();
-
-                    // 1. Try fetching Anime Skip Times via AniSkip V2
+                    // 1. AniSkip v2 (Anime via Jikan MAL ID with scoring + episodeLength=0 fallback)
                     if (currentMalId <= 0) {
-                        String jikanUrl = "https://api.jikan.moe/v4/anime?q=" + java.net.URLEncoder.encode(cleanTitle, "UTF-8") + "&limit=1";
-                        String jikanResp = NetworkUtils.fetchString(jikanUrl);
-                        if (jikanResp != null) {
-                            org.json.JSONObject jikanJson = new org.json.JSONObject(jikanResp);
-                            org.json.JSONArray dataArr = jikanJson.optJSONArray("data");
-                            if (dataArr != null && dataArr.length() > 0) {
-                                currentMalId = dataArr.getJSONObject(0).optInt("mal_id", -1);
-                                android.util.Log.d("PlayerActivity", "Found MAL ID: " + currentMalId + " for " + cleanTitle);
-                            }
-                        }
+                        currentMalId = resolveMalIdSynced(cleanTitle, seasonNumber);
                     }
-
                     if (currentMalId > 0) {
-                        long totalSec = (player != null && player.getDuration() > 0) ? (player.getDuration() / 1000) : 1440;
-                        String aniskipUrl = "https://api.aniskip.com/v2/skip-times/" + currentMalId + "/" + episodeNum + 
-                            "?types=op&types=ed&types=mixed-op&types=mixed-ed&types=recap&episodeLength=" + totalSec;
-                        
-                        String aniskipResp = NetworkUtils.fetchString(aniskipUrl);
-                        if (aniskipResp != null) {
-                            org.json.JSONObject aniskipJson = new org.json.JSONObject(aniskipResp);
-                            if (aniskipJson.optBoolean("found", false)) {
-                                org.json.JSONArray results = aniskipJson.optJSONArray("results");
-                                if (results != null) {
-                                    for (int i = 0; i < results.length(); i++) {
-                                        org.json.JSONObject res = results.getJSONObject(i);
-                                        String skipType = res.optString("skipType", "");
-                                        org.json.JSONObject interval = res.optJSONObject("interval");
-                                        if (interval != null) {
-                                            double startSec = interval.optDouble("startTime", 0);
-                                            double endSec = interval.optDouble("endTime", 0);
-                                            if ("op".equalsIgnoreCase(skipType) || "mixed-op".equalsIgnoreCase(skipType) || "recap".equalsIgnoreCase(skipType)) {
-                                                opStartTimeMs = (long) (startSec * 1000);
-                                                opEndTimeMs = (long) (endSec * 1000);
-                                                android.util.Log.d("PlayerActivity", "AniSkip Intro found: " + opStartTimeMs + " -> " + opEndTimeMs);
-                                            } else if ("ed".equalsIgnoreCase(skipType) || "mixed-ed".equalsIgnoreCase(skipType)) {
-                                                edStartTimeMs = (long) (startSec * 1000);
-                                                edEndTimeMs = (long) (endSec * 1000);
-                                                android.util.Log.d("PlayerActivity", "AniSkip Outro found: " + edStartTimeMs + " -> " + edEndTimeMs);
-                                            }
-                                        }
+                        String aniskipResp = fetchAniSkipJson(currentMalId, episodeNum, durationSec);
+                        org.json.JSONObject aniskipJson = aniskipResp != null ? new org.json.JSONObject(aniskipResp) : null;
+                        if ((aniskipJson == null || !aniskipJson.optBoolean("found", false)) && durationSec > 0) {
+                            aniskipResp = fetchAniSkipJson(currentMalId, episodeNum, 0);
+                            aniskipJson = aniskipResp != null ? new org.json.JSONObject(aniskipResp) : null;
+                        }
+                        if (aniskipJson != null && aniskipJson.optBoolean("found", false)) {
+                            org.json.JSONArray results = aniskipJson.optJSONArray("results");
+                            if (results != null) {
+                                for (int i = 0; i < results.length(); i++) {
+                                    org.json.JSONObject res = results.optJSONObject(i);
+                                    if (res == null) continue;
+                                    String skipType = res.optString("skipType", "").toLowerCase();
+                                    org.json.JSONObject interval = res.optJSONObject("interval");
+                                    if (interval == null) continue;
+                                    double startSec = interval.optDouble("startTime", -1);
+                                    double endSec = interval.optDouble("endTime", -1);
+                                    if (startSec < 0 || endSec <= startSec) continue;
+
+                                    if (("op".equals(skipType) || "mixed-op".equals(skipType)) && opStartTimeMs < 0) {
+                                        opStartTimeMs = (long) (startSec * 1000);
+                                        opEndTimeMs = (long) (endSec * 1000);
+                                    } else if ("recap".equals(skipType) && recapStartTimeMs < 0) {
+                                        recapStartTimeMs = (long) (startSec * 1000);
+                                        recapEndTimeMs = (long) (endSec * 1000);
+                                    } else if (("ed".equals(skipType) || "mixed-ed".equals(skipType)) && edStartTimeMs < 0) {
+                                        edStartTimeMs = (long) (startSec * 1000);
+                                        edEndTimeMs = (long) (endSec * 1000);
                                     }
+                                }
+                                if (opStartTimeMs >= 0 || recapStartTimeMs >= 0 || edStartTimeMs >= 0) {
+                                    skipSourceName = "AniSkip";
+                                    return;
                                 }
                             }
                         }
                     }
 
-                    // 2. Try fetching TV Show / Movie Skip Times from IntroDB via IMDb/TMDB query
-                    if (opStartTimeMs < 0) {
-                        try {
-                            String tmdbSearch = "https://api.themoviedb.org/3/search/tv?api_key=e69622d0fb7be43d9fb5a287c80521ca&query=" + java.net.URLEncoder.encode(cleanTitle, "UTF-8");
-                            String tmdbResp = NetworkUtils.fetchString(tmdbSearch);
-                            if (tmdbResp != null) {
-                                org.json.JSONObject tmdbJson = new org.json.JSONObject(tmdbResp);
-                                org.json.JSONArray tmdbResults = tmdbJson.optJSONArray("results");
-                                if (tmdbResults != null && tmdbResults.length() > 0) {
-                                    int tvId = tmdbResults.getJSONObject(0).optInt("id", 0);
-                                    if (tvId > 0) {
-                                        // Get external IMDb ID for this TV show
-                                        String extUrl = "https://api.themoviedb.org/3/tv/" + tvId + "/external_ids?api_key=e69622d0fb7be43d9fb5a287c80521ca";
-                                        String extResp = NetworkUtils.fetchString(extUrl);
-                                        if (extResp != null) {
-                                            String imdbId = new org.json.JSONObject(extResp).optString("imdb_id", "");
-                                            if (!imdbId.isEmpty()) {
-                                                String introDbUrl = "https://api.introdb.app/intro?imdb=" + imdbId;
-                                                String introDbResp = NetworkUtils.fetchString(introDbUrl);
-                                                if (introDbResp != null) {
-                                                    org.json.JSONObject introJson = new org.json.JSONObject(introDbResp);
-                                                    if (introJson.has("start") && introJson.has("end")) {
-                                                        opStartTimeMs = (long) (introJson.optDouble("start", 0) * 1000);
-                                                        opEndTimeMs = (long) (introJson.optDouble("end", 0) * 1000);
-                                                        android.util.Log.d("PlayerActivity", "IntroDB Intro found: " + opStartTimeMs + " -> " + opEndTimeMs);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                    // 2. IntroDB /segments (TV Series / Live-action / Global Anime fallback — synced with Web)
+                    if (currentImdbId == null || currentImdbId.isEmpty()) {
+                        currentImdbId = resolveImdbIdSynced(cleanTitle);
+                    }
+                    if (currentImdbId != null && !currentImdbId.isEmpty()) {
+                        String introDbUrl = "https://api.introdb.app/segments?imdb_id="
+                                + java.net.URLEncoder.encode(currentImdbId, "UTF-8")
+                                + "&season=" + seasonNumber + "&episode=" + episodeNum;
+                        String introDbResp = NetworkUtils.fetchString(introDbUrl);
+                        if (introDbResp != null && !introDbResp.isEmpty()) {
+                            org.json.JSONObject data = new org.json.JSONObject(introDbResp);
+                            org.json.JSONObject intro = data.optJSONObject("intro");
+                            if (intro != null && intro.has("start_sec") && intro.has("end_sec")) {
+                                double s = intro.optDouble("start_sec", -1);
+                                double e = intro.optDouble("end_sec", -1);
+                                if (s >= 0 && e > s) {
+                                    opStartTimeMs = (long) (s * 1000);
+                                    opEndTimeMs = (long) (e * 1000);
                                 }
                             }
-                        } catch (Exception e) {
-                            // Non-blocking fallback
+                            org.json.JSONObject recap = data.optJSONObject("recap");
+                            if (recap != null && recap.has("start_sec") && recap.has("end_sec")) {
+                                double s = recap.optDouble("start_sec", -1);
+                                double e = recap.optDouble("end_sec", -1);
+                                if (s >= 0 && e > s) {
+                                    recapStartTimeMs = (long) (s * 1000);
+                                    recapEndTimeMs = (long) (e * 1000);
+                                }
+                            }
+                            org.json.JSONObject outro = data.optJSONObject("outro");
+                            if (outro != null && outro.has("start_sec") && outro.has("end_sec")) {
+                                double s = outro.optDouble("start_sec", -1);
+                                double e = outro.optDouble("end_sec", -1);
+                                if (s >= 0 && e > s) {
+                                    edStartTimeMs = (long) (s * 1000);
+                                    edEndTimeMs = (long) (e * 1000);
+                                }
+                            }
+                            if (opStartTimeMs >= 0 || recapStartTimeMs >= 0 || edStartTimeMs >= 0) {
+                                skipSourceName = "IntroDB";
+                            }
                         }
                     }
                 } catch (Exception e) {
@@ -724,6 +873,16 @@ public class PlayerActivity extends Activity {
                 }
             }
         }).start();
+    }
+
+    private String fetchAniSkipJson(int malId, int epNumber, long episodeLengthSec) {
+        try {
+            String url = "https://api.aniskip.com/v2/skip-times/" + malId + "/" + epNumber
+                    + "?types=op&types=ed&types=mixed-op&types=mixed-ed&types=recap&episodeLength=" + episodeLengthSec;
+            return NetworkUtils.fetchString(url);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private int extractEpisodeNumber() {
@@ -746,55 +905,41 @@ public class PlayerActivity extends Activity {
         final long pos = player.getCurrentPosition();
         final long duration = player.getDuration();
 
-        // 1. Check OP / Intro Range
-        boolean inOpRange = false;
-        long targetOpEnd = -1;
-        if (opStartTimeMs >= 0 && opEndTimeMs > opStartTimeMs) {
-            if (pos >= opStartTimeMs && pos < opEndTimeMs) {
-                inOpRange = true;
-                targetOpEnd = opEndTimeMs;
-            }
-        } else if (duration > 600000) { // Fallback smart standard anime intro check (typically around 60s - 180s)
-            if (pos >= 60000 && pos < 150000) {
-                inOpRange = true;
-                targetOpEnd = 150000;
-            }
-        }
+        // Only skip using verified AniSkip / IntroDB timestamps (synced with Web — no blind guessing)
+        boolean inOp = (opStartTimeMs >= 0 && opEndTimeMs > opStartTimeMs && pos >= opStartTimeMs && pos < opEndTimeMs - 500);
+        boolean inRecap = (recapStartTimeMs >= 0 && recapEndTimeMs > recapStartTimeMs && pos >= recapStartTimeMs && pos < recapEndTimeMs - 500);
+        boolean inEd = (edStartTimeMs >= 0 && edEndTimeMs > edStartTimeMs && pos >= edStartTimeMs && pos < edEndTimeMs - 500);
+        String sourceTag = (skipSourceName != null && !skipSourceName.isEmpty()) ? (" · " + skipSourceName) : "";
 
-        // 2. Check ED / Outro Range
-        boolean inEdRange = false;
-        long targetEdEnd = -1;
-        if (edStartTimeMs >= 0 && edEndTimeMs > edStartTimeMs) {
-            if (pos >= edStartTimeMs && pos < edEndTimeMs) {
-                inEdRange = true;
-                targetEdEnd = edEndTimeMs;
-            }
-        } else if (duration > 600000) { // Fallback standard outro (last 90 seconds)
-            long outroThreshold = duration - 90000;
-            if (pos >= outroThreshold && pos < duration - 5000) {
-                inEdRange = true;
-                targetEdEnd = duration - 3000;
-            }
-        }
-
-        // Auto Skip Execution or Manual Button Visibility
-        if (inOpRange) {
+        if (inOp) {
+            long target = duration > 0 ? Math.min(opEndTimeMs, duration - 1000) : opEndTimeMs;
             if (isAutoSkipEnabled && !hasAutoSkippedOp) {
                 hasAutoSkippedOp = true;
-                player.seekTo(targetOpEnd + 500);
-                showAutoSkipNotice("Đã tự động bỏ qua Intro");
+                player.seekTo(target);
+                showAutoSkipNotice("Đã tự động bỏ qua Intro" + sourceTag);
                 hideSkipButton();
             } else if (!isAutoSkipEnabled) {
-                showSkipButton("Bỏ qua Intro", targetOpEnd + 500);
+                showSkipButton("Bỏ qua Intro", target);
             }
-        } else if (inEdRange) {
+        } else if (inRecap) {
+            long target = duration > 0 ? Math.min(recapEndTimeMs, duration - 1000) : recapEndTimeMs;
+            if (isAutoSkipEnabled && !hasAutoSkippedRecap) {
+                hasAutoSkippedRecap = true;
+                player.seekTo(target);
+                showAutoSkipNotice("Đã tự động bỏ qua Recap" + sourceTag);
+                hideSkipButton();
+            } else if (!isAutoSkipEnabled) {
+                showSkipButton("Bỏ qua Recap", target);
+            }
+        } else if (inEd) {
+            long target = duration > 0 ? Math.min(edEndTimeMs, duration - 1000) : edEndTimeMs;
             if (isAutoSkipEnabled && !hasAutoSkippedEd) {
                 hasAutoSkippedEd = true;
-                player.seekTo(targetEdEnd);
-                showAutoSkipNotice("Đã tự động bỏ qua Outro / Ending");
+                player.seekTo(target);
+                showAutoSkipNotice("Đã tự động bỏ qua Outro" + sourceTag);
                 hideSkipButton();
             } else if (!isAutoSkipEnabled) {
-                showSkipButton("Bỏ qua Outro", targetEdEnd);
+                showSkipButton("Bỏ qua Outro", target);
             }
         } else {
             hideSkipButton();
@@ -1014,7 +1159,7 @@ public class PlayerActivity extends Activity {
                         .start();
                     if (v instanceof android.widget.ImageView && v.getId() != R.id.exo_play_pause) {
                         if (v == btnToggleAutoSkip) {
-                            ((android.widget.ImageView) v).setColorFilter(isAutoSkipEnabled ? 0xff00f076 : 0xff94a3b8);
+                            ((android.widget.ImageView) v).setColorFilter(isAutoSkipEnabled ? 0xffe8c77b : 0xff988f82);
                         } else {
                             ((android.widget.ImageView) v).setColorFilter(0xfff8fafc);
                         }

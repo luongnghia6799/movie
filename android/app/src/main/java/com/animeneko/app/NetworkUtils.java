@@ -215,17 +215,10 @@ public class NetworkUtils {
     private static void applyBitmapToImageView(ImageView iv, Bitmap bm) {
         if (iv == null || bm == null || bm.isRecycled()) return;
         if (iv.getId() == R.id.moviePoster) {
-            // Single-pass GPU BitmapShader rounding (eliminates clipToOutline stencil bottleneck on Mali-T860)
-            androidx.core.graphics.drawable.RoundedBitmapDrawable rbd =
-                    androidx.core.graphics.drawable.RoundedBitmapDrawableFactory.create(iv.getResources(), bm);
-            float density = iv.getResources().getDisplayMetrics().density;
-            rbd.setCornerRadius(10f * density);
-            rbd.setAntiAlias(true);
+            // Full rectangular poster: fastest opaque GPU blit with zero corner artifacts
             iv.setBackground(null);
-            iv.setImageDrawable(rbd);
-        } else {
-            iv.setImageBitmap(bm);
         }
+        iv.setImageBitmap(bm);
     }
 
     public static void loadImage(final String urlString, final ImageView imageView, final int reqWidth, final int reqHeight) {
