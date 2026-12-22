@@ -753,6 +753,7 @@ public class MainActivity extends Activity {
     }
 
     private void switchTab(String tabName, boolean isSearching) {
+        NetworkUtils.clearPendingImageLoads();
         activeTab = tabName;
         btnTabHome.setSelected("home".equals(tabName));
         if (btnTabDiscover != null) btnTabDiscover.setSelected("discover".equals(tabName));
@@ -851,13 +852,13 @@ public class MainActivity extends Activity {
         float density = getResources().getDisplayMetrics().density;
         targetView.animate().cancel();
         targetView.setAlpha(0f);
-        targetView.setTranslationX(26f * density);
+        targetView.setTranslationX(18f * density);
+        // No .withLayer() — avoids allocating an 8MB 1080p GPU FBO on every tab switch
         targetView.animate()
             .alpha(1f)
             .translationX(0f)
-            .setDuration(200)
+            .setDuration(150)
             .setInterpolator(FOCUS_INTERPOLATOR)
-            .withLayer()
             .start();
     }
 

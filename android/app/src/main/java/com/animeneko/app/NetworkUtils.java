@@ -36,20 +36,50 @@ public class NetworkUtils {
     private static final int BACKDROP_MAX_WIDTH = 240;
     private static final int BACKDROP_MAX_HEIGHT = 135;
 
-    // Separate executor for JSON/API requests so image downloads never starve API calls
-    private static final ExecutorService apiExecutor = Executors.newFixedThreadPool(3);
+    private static final java.util.concurrent.ThreadFactory BG_THREAD_FACTORY = new java.util.concurrent.ThreadFactory() {
+        @Override
+        public Thread newThread(final Runnable r) {
+            Thread t = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                    } catch (Throwable ignored) {}
+                    r.run();
+                }
+            });
+            t.setDaemon(true);
+            return t;
+        }
+    };
 
-    // Low-concurrency image executor (2 threads) so old 2017 TV CPUs never stutter or OOM
+    // Separate executor for JSON/API requests so image downloads never starve API calls
+    private static final ExecutorService apiExecutor = Executors.newFixedThreadPool(3, BG_THREAD_FACTORY);
+
+    // Low-concurrency background-priority image executor (2 threads) so TV UI & RenderThread always keep 60fps priority
     private static final LinkedBlockingDeque<Runnable> imageQueue = new LinkedBlockingDeque<>();
     private static final ThreadPoolExecutor imageExecutor = new ThreadPoolExecutor(
             2, 2,
             30L, TimeUnit.SECONDS,
-            imageQueue
+            imageQueue,
+            BG_THREAD_FACTORY
     );
 
-    // Single background thread for blur work so rapid D-pad navigation never spawns unbounded threads
-    private static final ExecutorService blurExecutor = Executors.newSingleThreadExecutor();
+    // Single background-priority thread for blur work so rapid D-pad navigation never spawns unbounded threads
+    private static final ExecutorService blurExecutor = Executors.newSingleThreadExecutor(BG_THREAD_FACTORY);
     private static final AtomicInteger backdropRequestGen = new AtomicInteger(0);
+
+    // Short-lived in-memory JSON cache (60s TTL, max 24 entries) for instant tab/detail revisits
+    private static class CachedJson {
+        final String body;
+        final long timestamp;
+        CachedJson(String body, long timestamp) {
+            this.body = body;
+            this.timestamp = timestamp;
+        }
+    }
+    private static final long JSON_CACHE_TTL_MS = 60_000L;
+    private static final LruCache<String, CachedJson> jsonCache = new LruCache<>(24);
 
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static final LruCache<String, Bitmap> memoryCache;
@@ -158,6 +188,18 @@ public class NetworkUtils {
     }
 
     public static void fetchJson(final String urlString, final Callback<String> callback) {
+        if (urlString == null || urlString.isEmpty()) return;
+        CachedJson cached = jsonCache.get(urlString);
+        if (cached != null && (System.currentTimeMillis() - cached.timestamp) < JSON_CACHE_TTL_MS) {
+            final String cachedBody = cached.body;
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    callback.onSuccess(cachedBody);
+                }
+            });
+            return;
+        }
         apiExecutor.execute(new Runnable() {
             @Override
             public void run() {
@@ -180,6 +222,9 @@ public class NetworkUtils {
                     }
 
                     final String response = result.toString();
+                    if (response.length() > 2 && response.length() < 512 * 1024) {
+                        jsonCache.put(urlString, new CachedJson(response, System.currentTimeMillis()));
+                    }
                     mainHandler.post(new Runnable() {
                         @Override
                         public void run() {

@@ -1179,13 +1179,11 @@ public class PlayerActivity extends Activity {
                         .setDuration(150)
                         .setInterpolator(new android.view.animation.DecelerateInterpolator(1.2f))
                         .start();
-                    v.setElevation(4f);
                 } else {
                     v.animate().scaleX(1.0f).scaleY(1.0f)
                         .setDuration(150)
                         .setInterpolator(new android.view.animation.DecelerateInterpolator(1.2f))
                         .start();
-                    v.setElevation(0f);
                 }
             }
         });
@@ -1201,13 +1199,11 @@ public class PlayerActivity extends Activity {
                         .setDuration(150)
                         .setInterpolator(new android.view.animation.DecelerateInterpolator(1.2f))
                         .start();
-                    v.setElevation(3f);
                 } else {
                     v.animate().scaleX(1.0f).scaleY(1.0f)
                         .setDuration(150)
                         .setInterpolator(new android.view.animation.DecelerateInterpolator(1.2f))
                         .start();
-                    v.setElevation(0f);
                 }
             }
         });
