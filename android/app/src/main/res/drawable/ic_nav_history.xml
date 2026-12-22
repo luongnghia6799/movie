@@ -1,9 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phosphor Icons: clock-counter-clockwise-bold -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
+    android:viewportWidth="256"
+    android:viewportHeight="256">
     <path
         android:fillColor="#ffffff"
-        android:pathData="M13,3c-4.97,0 -9,4.03 -9,9H1l3.89,3.89 0.07,0.14L9,12H6c0,-3.87 3.13,-7 7,-7s7,3.13 7,7 -3.13,7 -7,7c-1.93,0 -3.68,-0.79 -4.94,-2.06l-1.42,1.42C8.27,19.99 10.51,21 13,21c4.97,0 9,-4.03 9,-9s-4.03,-9 -9,-9zM12,8v5l4.28,2.54 0.72,-1.21 -3.5,-2.08V8H12z"/>
+        android:pathData="M140,80v41.22l34,19.75a12,12 0,0 1,-12 20.76l-40,-23.26A12,12 0,0 1,116 128V80a12,12 0,0 1,24 0Zm-12,-52A99.38,99.38 0,0 0,57.27 57.24L44,70.51V48a12,12 0,0 0,-24 0V96a12,12 0,0 0,12 12H80a12,12 0,0 0,0 -24H63.51L74.24,73.27A76,76 0,1 1,75.3 182.89a12,12 0,1 0,-16.71 17.24A100,100 0,1 0,128 28Z" />
 </vector>

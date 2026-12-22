@@ -3,19 +3,19 @@
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <corners android:radius="999dp" />
-            <solid android:color="#f4efe6" />
+            <solid android:color="#e8c77b" />
         </shape>
     </item>
     <item android:state_selected="true">
         <shape android:shape="rectangle">
             <corners android:radius="999dp" />
-            <solid android:color="#36d4a853" />
+            <solid android:color="#38d4a853" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="999dp" />
-            <solid android:color="#16f4efe6" />
+            <solid android:color="#1af4efe6" />
         </shape>
     </item>
 </selector>

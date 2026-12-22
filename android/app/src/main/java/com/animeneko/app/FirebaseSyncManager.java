@@ -84,31 +84,81 @@ public class FirebaseSyncManager {
 
     public static void showAccountDialog(final Activity activity, final View tabView, final SyncCallback callback) {
         if (isUserLoggedIn()) {
-            // Hiển thị dialog thông tin tài khoản & Đăng xuất
-            AlertDialog.Builder builder = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert);
-            builder.setTitle("TÀI KHOẢN & PHIÊN BẢN")
-                   .setMessage("Đã đăng nhập email:\n" + getUserEmail() + "\n\nPhiên bản: " + AppUpdateManager.getLocalVersionLabel())
-                   .setNeutralButton("Kiểm tra cập nhật", new DialogInterface.OnClickListener() {
-                       @Override
-                       public void onClick(DialogInterface dialog, int which) {
-                           AppUpdateManager.checkForUpdates(activity, true);
-                       }
-                   })
-                   .setPositiveButton("Đăng Xuất", new DialogInterface.OnClickListener() {
-                       @Override
-                       public void onClick(DialogInterface dialog, int which) {
-                           getAuth().signOut();
-                           Toast.makeText(activity, "Đã đăng xuất tài khoản", Toast.LENGTH_SHORT).show();
-                           
-                           // Xoá trắng dữ liệu Local khi đăng xuất (tuỳ chọn của anh)
-                           SharedPreferences prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                           prefs.edit().putString("watchlist", "[]").putString("history", "[]").apply();
-                           
-                           if (callback != null) callback.onSyncComplete();
-                       }
-                   })
-                   .setNegativeButton("Đóng", null)
-                   .show();
+            // Custom Luxury Cinema Account & Version Dialog
+            final View accountView = LayoutInflater.from(activity).inflate(R.layout.dialog_account_luxury, null);
+            TextView txtEmail = accountView.findViewById(R.id.txtAccountEmail);
+            TextView txtVersion = accountView.findViewById(R.id.txtAccountVersion);
+            final TextView btnCheckUpdate = accountView.findViewById(R.id.btnAccountCheckUpdate);
+            final TextView btnLogout = accountView.findViewById(R.id.btnAccountLogout);
+            final TextView btnClose = accountView.findViewById(R.id.btnAccountClose);
+
+            if (txtEmail != null) {
+                String email = getUserEmail();
+                txtEmail.setText(email != null ? email : "Tài khoản LyangMovie");
+            }
+            if (txtVersion != null) {
+                txtVersion.setText("Phiên bản " + AppUpdateManager.getLocalVersionLabel());
+            }
+
+            final AlertDialog accountDialog = new AlertDialog.Builder(activity)
+                    .setView(accountView)
+                    .setCancelable(true)
+                    .create();
+            if (accountDialog.getWindow() != null) {
+                accountDialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            }
+
+            if (btnCheckUpdate != null) {
+                setupFocusScale(btnCheckUpdate);
+                btnCheckUpdate.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        accountDialog.dismiss();
+                        AppUpdateManager.checkForUpdates(activity, true);
+                    }
+                });
+            }
+            if (btnLogout != null) {
+                btnLogout.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                    @Override
+                    public void onFocusChange(View v, boolean hasFocus) {
+                        v.animate().scaleX(hasFocus ? 1.04f : 1.0f).scaleY(hasFocus ? 1.04f : 1.0f).setDuration(150).start();
+                        btnLogout.setTextColor(hasFocus ? 0xff0e0c09 : 0xfff87171);
+                    }
+                });
+                btnLogout.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        accountDialog.dismiss();
+                        stopRealtimeSync();
+                        getAuth().signOut();
+                        Toast.makeText(activity, "Đã đăng xuất tài khoản", Toast.LENGTH_SHORT).show();
+                        SharedPreferences prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                        prefs.edit().putString("watchlist", "[]").putString("history", "[]").apply();
+                        if (callback != null) callback.onSyncComplete();
+                    }
+                });
+            }
+            if (btnClose != null) {
+                btnClose.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                    @Override
+                    public void onFocusChange(View v, boolean hasFocus) {
+                        v.animate().scaleX(hasFocus ? 1.04f : 1.0f).scaleY(hasFocus ? 1.04f : 1.0f).setDuration(150).start();
+                        btnClose.setTextColor(hasFocus ? 0xff0e0c09 : 0xfff4efe6);
+                    }
+                });
+                btnClose.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        accountDialog.dismiss();
+                    }
+                });
+            }
+
+            accountDialog.show();
+            if (btnCheckUpdate != null) {
+                btnCheckUpdate.requestFocus();
+            }
         } else {
             // Hiển thị dialog đăng nhập
             final View dialogView = LayoutInflater.from(activity).inflate(R.layout.dialog_login, null);

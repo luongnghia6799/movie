@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="440dp"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/bg_luxury_dialog"
+    android:padding="28dp"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <!-- Header Row: Avatar + Title + Email -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="20dp">
+
+        <ImageView
+            android:id="@+id/imgAccountAvatar"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:src="@drawable/ic_sidebar_mascot"
+            android:scaleType="centerCrop"
+            android:layout_marginEnd="16dp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/txtAccountEyebrow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="TÀI KHOẢN &amp; PHIÊN BẢN"
+                android:textColor="#d4a853"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.12"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:id="@+id/txtAccountEmail"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="user@example.com"
+                android:textColor="#f4efe6"
+                android:textSize="19sp"
+                android:textStyle="bold"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:singleLine="true"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/txtAccountVersion"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="LyangMovie v1.0.7"
+                android:textColor="#988f82"
+                android:textSize="12.5sp"
+                android:fontFamily="@font/be_vietnam_pro" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Subtle Hairline Divider -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#1ef4efe6"
+        android:layout_marginBottom="20dp" />
+
+    <!-- Primary Action: Check for Updates -->
+    <TextView
+        android:id="@+id/btnAccountCheckUpdate"
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:gravity="center"
+        android:text="Kiểm tra cập nhật"
+        android:textColor="#0e0c09"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:fontFamily="@font/be_vietnam_pro"
+        android:background="@drawable/btn_primary_gold"
+        android:focusable="true"
+        android:clickable="true"
+        android:layout_marginBottom="12dp" />
+
+    <!-- Secondary Row: Logout & Close -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
+        <TextView
+            android:id="@+id/btnAccountLogout"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="10dp"
+            android:gravity="center"
+            android:text="Đăng Xuất"
+            android:textColor="#f87171"
+            android:textSize="13.5sp"
+            android:textStyle="bold"
+            android:fontFamily="@font/be_vietnam_pro"
+            android:background="@drawable/btn_tab_background"
+            android:focusable="true"
+            android:clickable="true" />
+
+        <TextView
+            android:id="@+id/btnAccountClose"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="Đóng"
+            android:textColor="#f4efe6"
+            android:textSize="13.5sp"
+            android:textStyle="bold"
+            android:fontFamily="@font/be_vietnam_pro"
+            android:background="@drawable/btn_tab_background"
+            android:focusable="true"
+            android:clickable="true" />
+    </LinearLayout>
+</LinearLayout>

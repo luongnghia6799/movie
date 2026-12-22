@@ -855,25 +855,25 @@ public class MainActivity extends Activity {
 
     private void updateTabStyles() {
         if (btnTabHome != null) {
-            btnTabHome.setColorFilter(btnTabHome.isFocused() ? 0xff111318 : ("home".equals(activeTab) ? 0xffffffff : 0xffcbd5e1));
+            btnTabHome.setColorFilter(btnTabHome.isFocused() ? 0xff0e0c09 : ("home".equals(activeTab) ? 0xffe8c77b : 0xffb8afa2));
         }
         if (btnTabDiscover != null) {
-            btnTabDiscover.setColorFilter(btnTabDiscover.isFocused() ? 0xff111318 : ("discover".equals(activeTab) ? 0xffffffff : 0xffcbd5e1));
+            btnTabDiscover.setColorFilter(btnTabDiscover.isFocused() ? 0xff0e0c09 : ("discover".equals(activeTab) ? 0xffe8c77b : 0xffb8afa2));
         }
         if (btnTabVietnam != null) {
-            btnTabVietnam.setColorFilter(btnTabVietnam.isFocused() ? 0xff111318 : ("vietnam".equals(activeTab) ? 0xffffffff : 0xffcbd5e1));
+            btnTabVietnam.setColorFilter(btnTabVietnam.isFocused() ? 0xff0e0c09 : ("vietnam".equals(activeTab) ? 0xffe8c77b : 0xffb8afa2));
         }
         if (btnTabFavorites != null) {
-            btnTabFavorites.setColorFilter(btnTabFavorites.isFocused() ? 0xff111318 : ("favorites".equals(activeTab) ? 0xffffffff : 0xffcbd5e1));
+            btnTabFavorites.setColorFilter(btnTabFavorites.isFocused() ? 0xff0e0c09 : ("favorites".equals(activeTab) ? 0xffe8c77b : 0xffb8afa2));
         }
         if (btnTabHistory != null) {
-            btnTabHistory.setColorFilter(btnTabHistory.isFocused() ? 0xff111318 : ("history".equals(activeTab) ? 0xffffffff : 0xffcbd5e1));
+            btnTabHistory.setColorFilter(btnTabHistory.isFocused() ? 0xff0e0c09 : ("history".equals(activeTab) ? 0xffe8c77b : 0xffb8afa2));
         }
         if (btnTabAccount != null) {
             updateAccountAvatar();
         }
         if (btnTabSearch != null) {
-            btnTabSearch.setColorFilter(btnTabSearch.isFocused() ? 0xff111318 : ("search".equals(activeTab) ? 0xffffffff : 0xffcbd5e1));
+            btnTabSearch.setColorFilter(btnTabSearch.isFocused() ? 0xff0e0c09 : ("search".equals(activeTab) ? 0xffe8c77b : 0xffb8afa2));
         }
     }
 
@@ -892,7 +892,7 @@ public class MainActivity extends Activity {
                 btnTabAccount.setPadding(p, p, p, p);
                 btnTabAccount.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 btnTabAccount.setImageResource(R.drawable.ic_nav_account);
-                btnTabAccount.setColorFilter(btnTabAccount.isFocused() ? 0xff111318 : 0xffcbd5e1);
+                btnTabAccount.setColorFilter(btnTabAccount.isFocused() ? 0xff0e0c09 : 0xffb8afa2);
             }
         } catch (Throwable ignored) {}
     }
