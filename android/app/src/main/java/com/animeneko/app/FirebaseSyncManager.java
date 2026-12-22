@@ -19,8 +19,12 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.EventListener;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.FirebaseFirestoreException;
+import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.SetOptions;
+import com.google.firebase.firestore.Source;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -35,6 +39,7 @@ public class FirebaseSyncManager {
     private static final String PREFS_NAME = "AnimeNekoPrefs";
     private static FirebaseAuth mAuth;
     private static FirebaseFirestore mDb;
+    private static ListenerRegistration realtimeListener;
 
     public interface SyncCallback {
         void onSyncComplete();
@@ -81,8 +86,14 @@ public class FirebaseSyncManager {
         if (isUserLoggedIn()) {
             // Hiển thị dialog thông tin tài khoản & Đăng xuất
             AlertDialog.Builder builder = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert);
-            builder.setTitle("TÀI KHOẢN")
-                   .setMessage("Đã đăng nhập email:\n" + getUserEmail())
+            builder.setTitle("TÀI KHOẢN & PHIÊN BẢN")
+                   .setMessage("Đã đăng nhập email:\n" + getUserEmail() + "\n\nPhiên bản: " + AppUpdateManager.getLocalVersionLabel())
+                   .setNeutralButton("Kiểm tra cập nhật", new DialogInterface.OnClickListener() {
+                       @Override
+                       public void onClick(DialogInterface dialog, int which) {
+                           AppUpdateManager.checkForUpdates(activity, true);
+                       }
+                   })
                    .setPositiveButton("Đăng Xuất", new DialogInterface.OnClickListener() {
                        @Override
                        public void onClick(DialogInterface dialog, int which) {
@@ -248,6 +259,334 @@ public class FirebaseSyncManager {
         }
     }
 
+    public static void stopRealtimeSync() {
+        try {
+            if (realtimeListener != null) {
+                realtimeListener.remove();
+                realtimeListener = null;
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public static void startRealtimeSync(final Context context, final SyncCallback callback) {
+        try {
+            stopRealtimeSync();
+            FirebaseAuth auth = getAuth();
+            if (auth == null || mDb == null) return;
+            FirebaseUser user = auth.getCurrentUser();
+            if (user == null) return;
+
+            final Context appCtx = context.getApplicationContext();
+            realtimeListener = mDb.collection("users").document(user.getUid())
+                    .addSnapshotListener(new EventListener<DocumentSnapshot>() {
+                        @Override
+                        public void onEvent(DocumentSnapshot doc, FirebaseFirestoreException error) {
+                            if (error != null || doc == null || !doc.exists()) return;
+                            try {
+                                applyCloudSnapshotToLocal(appCtx, doc);
+                                if (callback != null) callback.onSyncComplete();
+                            } catch (Throwable t) {
+                                t.printStackTrace();
+                            }
+                        }
+                    });
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+    }
+
+    private static String nowIsoUtc() {
+        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US);
+        sdf.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        return sdf.format(new java.util.Date());
+    }
+
+    private static Map<String, Object> buildCloudHistoryMap(JSONObject item) {
+        String slug = item.optString("slug", "");
+        String source = item.optString("source", "kkphim");
+        boolean isTorrent = item.optBoolean("is_torrent", false)
+                || "tmdb".equalsIgnoreCase(source)
+                || slug.startsWith("tmdb-") || slug.startsWith("tmdb_");
+
+        String thumb = item.optString("poster_url", "");
+        if (thumb.isEmpty()) thumb = item.optString("thumb_url", "");
+
+        Map<String, Object> historyMap = new HashMap<>();
+        historyMap.put("id", slug);
+        historyMap.put("slug", slug);
+        historyMap.put("name", item.optString("name", ""));
+        if (item.has("original_name")) historyMap.put("originName", item.optString("original_name", ""));
+        historyMap.put("thumbUrl", thumb);
+        historyMap.put("posterUrl", thumb);
+        historyMap.put("quality", item.optString("quality", "HD"));
+        historyMap.put("source", isTorrent ? "tmdb" : source);
+        historyMap.put("lang", "Vietsub");
+        historyMap.put("serverName", "Vietsub");
+        historyMap.put("year", item.optInt("year", 2026));
+        historyMap.put("isTorrent", isTorrent);
+        if (item.has("imdb_id")) historyMap.put("imdbId", item.optString("imdb_id"));
+        if (item.has("season")) historyMap.put("season", item.optInt("season", 0));
+        if (item.has("episode")) historyMap.put("episode", item.optInt("episode", 0));
+        if (item.has("is_tv")) historyMap.put("is_tv", item.optBoolean("is_tv", false));
+
+        JSONObject watchedEp = item.optJSONObject("watchedEpisode");
+        if (watchedEp != null) {
+            historyMap.put("lastEpisodeName", watchedEp.optString("name", "Tập 1"));
+            historyMap.put("lastEpisodeSlug", watchedEp.optString("slug", "tap-01"));
+            if (watchedEp.has("position")) historyMap.put("position", watchedEp.optLong("position", 0));
+            if (watchedEp.has("duration")) historyMap.put("duration", watchedEp.optLong("duration", 0));
+        } else if (item.has("current_episode")) {
+            historyMap.put("lastEpisodeName", item.optString("current_episode", "Tập 1"));
+            historyMap.put("lastEpisodeSlug", "tap-01");
+        }
+        return historyMap;
+    }
+
+    private static Map<String, Object> buildCloudWatchlistMap(JSONObject item) {
+        String slug = item.optString("slug", "");
+        String source = item.optString("source", "kkphim");
+        boolean isTorrent = item.optBoolean("is_torrent", false)
+                || "tmdb".equalsIgnoreCase(source)
+                || slug.startsWith("tmdb-") || slug.startsWith("tmdb_");
+
+        String thumb = item.optString("poster_url", "");
+        if (thumb.isEmpty()) thumb = item.optString("thumb_url", "");
+
+        Map<String, Object> map = new HashMap<>();
+        map.put("id", slug);
+        map.put("slug", slug);
+        map.put("name", item.optString("name", ""));
+        map.put("originName", item.optString("original_name", ""));
+        map.put("thumbUrl", thumb);
+        map.put("posterUrl", thumb);
+        map.put("quality", item.optString("quality", "HD"));
+        map.put("source", isTorrent ? "tmdb" : source);
+        map.put("isTorrent", isTorrent);
+        if (item.has("imdb_id")) map.put("imdbId", item.optString("imdb_id"));
+        map.put("lang", "Vietsub");
+        map.put("year", item.optInt("year", 2026));
+        return map;
+    }
+
+    private static boolean sameMovie(Map<String, Object> map, String slug, String source, boolean isTorrent) {
+        if (map == null || slug == null) return false;
+        String cSlug = map.get("slug") != null ? String.valueOf(map.get("slug")) : "";
+        String cSource = map.get("source") != null ? String.valueOf(map.get("source")) : "kkphim";
+        return slug.equals(cSlug) && (source.equals(cSource) || (isTorrent && "tmdb".equals(cSource)));
+    }
+
+    /**
+     * Upsert ONLY the newly watched item onto the latest server watchHistory,
+     * preserving all movies watched on Web and other devices.
+     */
+    public static void upsertWatchHistoryItem(final Context context, final JSONObject watchedItem) {
+        try {
+            if (watchedItem == null) return;
+            final String slug = watchedItem.optString("slug", "");
+            if (slug.isEmpty()) return;
+            final String source = watchedItem.optString("source", "kkphim");
+            final boolean isTorrent = watchedItem.optBoolean("is_torrent", false)
+                    || "tmdb".equalsIgnoreCase(source)
+                    || slug.startsWith("tmdb-") || slug.startsWith("tmdb_");
+
+            FirebaseAuth auth = getAuth();
+            if (auth == null || mDb == null) return;
+            final FirebaseUser user = auth.getCurrentUser();
+            if (user == null) return;
+
+            final Context appCtx = context.getApplicationContext();
+            final DocumentReference docRef = mDb.collection("users").document(user.getUid());
+
+            // Prefer fresh server state so we never overwrite Web's latest history with stale cache
+            docRef.get(Source.SERVER).addOnCompleteListener(new OnCompleteListener<DocumentSnapshot>() {
+                @Override
+                public void onComplete(Task<DocumentSnapshot> task) {
+                    if (task.isSuccessful() && task.getResult() != null) {
+                        writeSingleHistoryUpsert(appCtx, docRef, task.getResult(), watchedItem, slug, source, isTorrent);
+                    } else {
+                        // Offline fallback: read default cache
+                        docRef.get().addOnCompleteListener(new OnCompleteListener<DocumentSnapshot>() {
+                            @Override
+                            public void onComplete(Task<DocumentSnapshot> fallbackTask) {
+                                if (fallbackTask.isSuccessful() && fallbackTask.getResult() != null) {
+                                    writeSingleHistoryUpsert(appCtx, docRef, fallbackTask.getResult(), watchedItem, slug, source, isTorrent);
+                                }
+                            }
+                        });
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+    }
+
+    private static void writeSingleHistoryUpsert(Context appCtx, DocumentReference docRef, DocumentSnapshot doc,
+                                                 JSONObject watchedItem, String slug, String source, boolean isTorrent) {
+        try {
+            List<Map<String, Object>> cloudHistory = new ArrayList<>();
+            if (doc != null && doc.exists()) {
+                List<Map<String, Object>> cHistory = (List<Map<String, Object>>) doc.get("watchHistory");
+                if (cHistory != null) cloudHistory.addAll(cHistory);
+            }
+
+            // Remove existing entry for ONLY this movie, preserving all Web & other TV items in order
+            for (int k = cloudHistory.size() - 1; k >= 0; k--) {
+                if (sameMovie(cloudHistory.get(k), slug, source, isTorrent)) {
+                    cloudHistory.remove(k);
+                }
+            }
+
+            cloudHistory.add(0, buildCloudHistoryMap(watchedItem));
+            if (cloudHistory.size() > 30) {
+                cloudHistory = new ArrayList<>(cloudHistory.subList(0, 30));
+            }
+
+            Map<String, Object> data = new HashMap<>();
+            data.put("watchHistory", cloudHistory);
+            data.put("updatedAt", nowIsoUtc());
+            docRef.set(data, SetOptions.merge());
+
+            // Keep local SharedPreferences aligned with merged cloud order
+            saveCloudHistoryToPrefs(appCtx, cloudHistory);
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+    }
+
+    /**
+     * Add or remove a single movie in Cloud watchlist without disturbing other Web/TV favorites.
+     */
+    public static void updateWatchlistItem(final Context context, final JSONObject item, final boolean add) {
+        try {
+            if (item == null) return;
+            final String slug = item.optString("slug", "");
+            if (slug.isEmpty()) return;
+            final String source = item.optString("source", "kkphim");
+            final boolean isTorrent = item.optBoolean("is_torrent", false)
+                    || "tmdb".equalsIgnoreCase(source)
+                    || slug.startsWith("tmdb-") || slug.startsWith("tmdb_");
+
+            FirebaseAuth auth = getAuth();
+            if (auth == null || mDb == null) return;
+            final FirebaseUser user = auth.getCurrentUser();
+            if (user == null) return;
+
+            final Context appCtx = context.getApplicationContext();
+            final DocumentReference docRef = mDb.collection("users").document(user.getUid());
+            docRef.get(Source.SERVER).addOnCompleteListener(new OnCompleteListener<DocumentSnapshot>() {
+                @Override
+                public void onComplete(Task<DocumentSnapshot> task) {
+                    DocumentSnapshot snap = (task.isSuccessful() && task.getResult() != null) ? task.getResult() : null;
+                    if (snap != null) {
+                        writeSingleWatchlistUpdate(appCtx, docRef, snap, item, slug, source, isTorrent, add);
+                    } else {
+                        docRef.get().addOnCompleteListener(new OnCompleteListener<DocumentSnapshot>() {
+                            @Override
+                            public void onComplete(Task<DocumentSnapshot> fbTask) {
+                                if (fbTask.isSuccessful() && fbTask.getResult() != null) {
+                                    writeSingleWatchlistUpdate(appCtx, docRef, fbTask.getResult(), item, slug, source, isTorrent, add);
+                                }
+                            }
+                        });
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+    }
+
+    private static void writeSingleWatchlistUpdate(Context appCtx, DocumentReference docRef, DocumentSnapshot doc,
+                                                   JSONObject item, String slug, String source, boolean isTorrent, boolean add) {
+        try {
+            List<Map<String, Object>> cloudWatchlist = new ArrayList<>();
+            if (doc != null && doc.exists()) {
+                List<Map<String, Object>> cWatch = (List<Map<String, Object>>) doc.get("watchlist");
+                if (cWatch != null) cloudWatchlist.addAll(cWatch);
+            }
+
+            for (int k = cloudWatchlist.size() - 1; k >= 0; k--) {
+                if (sameMovie(cloudWatchlist.get(k), slug, source, isTorrent)) {
+                    cloudWatchlist.remove(k);
+                }
+            }
+            if (add) {
+                cloudWatchlist.add(0, buildCloudWatchlistMap(item));
+            }
+
+            Map<String, Object> data = new HashMap<>();
+            data.put("watchlist", cloudWatchlist);
+            data.put("updatedAt", nowIsoUtc());
+            docRef.set(data, SetOptions.merge());
+
+            saveCloudWatchlistToPrefs(appCtx, cloudWatchlist);
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+    }
+
+    /**
+     * Remove a single movie from Cloud watchHistory.
+     */
+    public static void removeWatchHistoryItem(final Context context, final String slugToRemove) {
+        try {
+            if (slugToRemove == null || slugToRemove.isEmpty()) return;
+            FirebaseAuth auth = getAuth();
+            if (auth == null || mDb == null) return;
+            final FirebaseUser user = auth.getCurrentUser();
+            if (user == null) return;
+
+            final Context appCtx = context.getApplicationContext();
+            final DocumentReference docRef = mDb.collection("users").document(user.getUid());
+            docRef.get(Source.SERVER).addOnCompleteListener(new OnCompleteListener<DocumentSnapshot>() {
+                @Override
+                public void onComplete(Task<DocumentSnapshot> task) {
+                    if (!task.isSuccessful() || task.getResult() == null || !task.getResult().exists()) return;
+                    try {
+                        List<Map<String, Object>> cloudHistory = new ArrayList<>();
+                        List<Map<String, Object>> cHistory = (List<Map<String, Object>>) task.getResult().get("watchHistory");
+                        if (cHistory != null) cloudHistory.addAll(cHistory);
+                        for (int k = cloudHistory.size() - 1; k >= 0; k--) {
+                            String cSlug = cloudHistory.get(k).get("slug") != null ? String.valueOf(cloudHistory.get(k).get("slug")) : "";
+                            if (slugToRemove.equals(cSlug)) {
+                                cloudHistory.remove(k);
+                            }
+                        }
+                        Map<String, Object> data = new HashMap<>();
+                        data.put("watchHistory", cloudHistory);
+                        data.put("updatedAt", nowIsoUtc());
+                        docRef.set(data, SetOptions.merge());
+                        saveCloudHistoryToPrefs(appCtx, cloudHistory);
+                    } catch (Throwable t) {
+                        t.printStackTrace();
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+    }
+
+    /**
+     * Clear Cloud watchHistory explicitly when user clicks "Xóa tất cả".
+     */
+    public static void clearCloudHistory(final Context context) {
+        try {
+            FirebaseAuth auth = getAuth();
+            if (auth == null || mDb == null) return;
+            final FirebaseUser user = auth.getCurrentUser();
+            if (user == null) return;
+
+            Map<String, Object> data = new HashMap<>();
+            data.put("watchHistory", new ArrayList<Map<String, Object>>());
+            data.put("updatedAt", nowIsoUtc());
+            mDb.collection("users").document(user.getUid()).set(data, SetOptions.merge());
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+    }
+
     public static void syncToCloud(final Context context) {
         try {
             FirebaseAuth auth = getAuth();
@@ -261,148 +600,182 @@ public class FirebaseSyncManager {
             final String rdApiKey = prefs.getString("rd_api_key", "");
 
             final DocumentReference docRef = mDb.collection("users").document(user.getUid());
-        docRef.get().addOnCompleteListener(new OnCompleteListener<DocumentSnapshot>() {
-            @Override
-            public void onComplete(Task<DocumentSnapshot> task) {
-                try {
-                    List<Map<String, Object>> cloudWatchlist = new ArrayList<>();
-                    List<Map<String, Object>> cloudHistory = new ArrayList<>();
-
-                    if (task.isSuccessful() && task.getResult() != null && task.getResult().exists()) {
+            docRef.get(Source.SERVER).addOnCompleteListener(new OnCompleteListener<DocumentSnapshot>() {
+                @Override
+                public void onComplete(Task<DocumentSnapshot> task) {
+                    if (!task.isSuccessful() || task.getResult() == null) return;
+                    try {
                         DocumentSnapshot doc = task.getResult();
-                        List<Map<String, Object>> cWatchlist = (List<Map<String, Object>>) doc.get("watchlist");
-                        List<Map<String, Object>> cHistory = (List<Map<String, Object>>) doc.get("watchHistory");
-                        if (cWatchlist != null) cloudWatchlist.addAll(cWatchlist);
-                        if (cHistory != null) cloudHistory.addAll(cHistory);
-                    }
+                        // Only seed initial local data if the Cloud document does not exist yet
+                        if (doc.exists()) {
+                            applyCloudSnapshotToLocal(context.getApplicationContext(), doc);
+                            return;
+                        }
 
-                    JSONArray localWatchlist = new JSONArray(localWatchlistJson);
-                    JSONArray localHistory = new JSONArray(localHistoryJson);
+                        List<Map<String, Object>> cloudWatchlist = new ArrayList<>();
+                        List<Map<String, Object>> cloudHistory = new ArrayList<>();
 
-                    // 1. Merge Watchlist (Yêu thích)
-                    for (int i = 0; i < localWatchlist.length(); i++) {
-                        JSONObject item = localWatchlist.getJSONObject(i);
-                        String slug = item.optString("slug");
-                        String source = item.optString("source", "kkphim");
-                        if (slug.isEmpty()) continue;
-
-                        boolean isTorrent = item.optBoolean("is_torrent", false)
-                                || "tmdb".equalsIgnoreCase(source)
-                                || slug.startsWith("tmdb-") || slug.startsWith("tmdb_");
-
-                        boolean exists = false;
-                        for (Map<String, Object> map : cloudWatchlist) {
-                            String cSlug = (String) map.get("slug");
-                            String cSource = (String) map.get("source");
-                            if (cSource == null) cSource = "kkphim";
-                            if (slug.equals(cSlug) && (source.equals(cSource) || (isTorrent && "tmdb".equals(cSource)))) {
-                                exists = true;
-                                break;
+                        JSONArray localWatchlist = new JSONArray(localWatchlistJson);
+                        for (int i = 0; i < localWatchlist.length(); i++) {
+                            JSONObject item = localWatchlist.getJSONObject(i);
+                            if (!item.optString("slug").isEmpty()) {
+                                cloudWatchlist.add(buildCloudWatchlistMap(item));
                             }
                         }
 
-                        if (!exists) {
-                            Map<String, Object> map = new HashMap<>();
-                            map.put("id", slug);
-                            map.put("slug", slug);
-                            map.put("name", item.optString("name"));
-                            map.put("originName", item.optString("original_name"));
-                            map.put("thumbUrl", item.optString("thumb_url"));
-                            map.put("posterUrl", item.optString("thumb_url"));
-                            map.put("quality", item.optString("quality"));
-                            map.put("source", isTorrent ? "tmdb" : source);
-                            map.put("isTorrent", isTorrent);
-                            if (item.has("imdb_id")) map.put("imdbId", item.optString("imdb_id"));
-                            map.put("lang", "Vietsub");
-                            map.put("year", 2026);
-                            cloudWatchlist.add(map);
-                        }
-                    }
-
-                    // 2. Merge Watch History (Lịch sử xem)
-                    for (int i = 0; i < localHistory.length(); i++) {
-                        JSONObject item = localHistory.getJSONObject(i);
-                        String slug = item.optString("slug");
-                        String source = item.optString("source", "kkphim");
-                        if (slug.isEmpty()) continue;
-
-                        boolean isTorrent = item.optBoolean("is_torrent", false)
-                                || "tmdb".equalsIgnoreCase(source)
-                                || slug.startsWith("tmdb-") || slug.startsWith("tmdb_");
-
-                        int matchIdx = -1;
-                        for (int k = 0; k < cloudHistory.size(); k++) {
-                            Map<String, Object> map = cloudHistory.get(k);
-                            String cSlug = (String) map.get("slug");
-                            String cSource = (String) map.get("source");
-                            if (cSource == null) cSource = "kkphim";
-                            if (slug.equals(cSlug) && (source.equals(cSource) || (isTorrent && "tmdb".equals(cSource)))) {
-                                matchIdx = k;
-                                break;
+                        JSONArray localHistory = new JSONArray(localHistoryJson);
+                        int limit = Math.min(localHistory.length(), 30);
+                        for (int i = 0; i < limit; i++) {
+                            JSONObject item = localHistory.getJSONObject(i);
+                            if (!item.optString("slug").isEmpty()) {
+                                cloudHistory.add(buildCloudHistoryMap(item));
                             }
                         }
 
-                        Map<String, Object> historyMap;
-                        if (matchIdx >= 0) {
-                            historyMap = cloudHistory.remove(matchIdx);
-                        } else {
-                            historyMap = new HashMap<>();
-                            historyMap.put("id", slug);
-                            historyMap.put("slug", slug);
-                            historyMap.put("name", item.optString("name"));
-                            historyMap.put("thumbUrl", item.optString("thumb_url"));
-                            historyMap.put("posterUrl", item.optString("thumb_url"));
-                            historyMap.put("quality", item.optString("quality"));
-                            historyMap.put("source", isTorrent ? "tmdb" : source);
-                            historyMap.put("lang", "Vietsub");
-                            historyMap.put("serverName", "Vietsub");
-                            historyMap.put("year", 2026);
+                        Map<String, Object> data = new HashMap<>();
+                        data.put("watchlist", cloudWatchlist);
+                        data.put("watchHistory", cloudHistory);
+                        if (!rdApiKey.isEmpty()) {
+                            data.put("rdApiKey", rdApiKey);
                         }
-
-                        historyMap.put("isTorrent", isTorrent);
-                        if (item.has("imdb_id")) historyMap.put("imdbId", item.optString("imdb_id"));
-                        if (item.has("season")) historyMap.put("season", item.optInt("season", 0));
-                        if (item.has("episode")) historyMap.put("episode", item.optInt("episode", 0));
-                        if (item.has("is_tv")) historyMap.put("is_tv", item.optBoolean("is_tv", false));
-                        if (item.has("original_name")) historyMap.put("originName", item.optString("original_name"));
-
-                        JSONObject watchedEp = item.optJSONObject("watchedEpisode");
-                        if (watchedEp != null) {
-                            historyMap.put("lastEpisodeName", watchedEp.optString("name"));
-                            historyMap.put("lastEpisodeSlug", watchedEp.optString("slug"));
-                            if (watchedEp.has("position")) historyMap.put("position", watchedEp.optLong("position", 0));
-                            if (watchedEp.has("duration")) historyMap.put("duration", watchedEp.optLong("duration", 0));
-                        } else if (item.has("current_episode")) {
-                            historyMap.put("lastEpisodeName", item.optString("current_episode"));
-                            historyMap.put("lastEpisodeSlug", "tap-01");
-                        }
-                        // Đưa mục xem gần nhất lên đầu danh sách
-                        cloudHistory.add(0, historyMap);
+                        data.put("updatedAt", nowIsoUtc());
+                        docRef.set(data, SetOptions.merge());
+                    } catch (Exception e) {
+                        e.printStackTrace();
                     }
-
-                    // Giới hạn lịch sử xem tối đa 50 phim
-                    if (cloudHistory.size() > 50) {
-                        cloudHistory = cloudHistory.subList(0, 50);
-                    }
-
-                    Map<String, Object> data = new HashMap<>();
-                    data.put("watchlist", cloudWatchlist);
-                    data.put("watchHistory", cloudHistory);
-                    if (!rdApiKey.isEmpty()) {
-                        data.put("rdApiKey", rdApiKey);
-                    }
-                    data.put("updatedAt", new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
-                            .format(new java.util.Date()));
-
-                    docRef.set(data, SetOptions.merge());
-                } catch (Exception e) {
-                    e.printStackTrace();
                 }
-            }
-        });
+            });
         } catch (Throwable t) {
             t.printStackTrace();
         }
+    }
+
+    private static void saveCloudWatchlistToPrefs(Context context, List<Map<String, Object>> watchlistCloud) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            JSONArray newWatchlist = new JSONArray();
+            if (watchlistCloud != null) {
+                for (Map<String, Object> map : watchlistCloud) {
+                    if (map == null) continue;
+                    JSONObject item = new JSONObject();
+                    String slug = map.get("slug") != null ? String.valueOf(map.get("slug")) : "";
+                    if (slug.isEmpty()) continue;
+                    item.put("slug", slug);
+                    item.put("name", map.get("name"));
+                    item.put("original_name", map.get("originName"));
+
+                    String thumb = map.get("posterUrl") != null ? String.valueOf(map.get("posterUrl")) : "";
+                    if (thumb.isEmpty() && map.get("thumbUrl") != null) thumb = String.valueOf(map.get("thumbUrl"));
+                    item.put("thumb_url", thumb);
+                    item.put("poster_url", thumb);
+
+                    item.put("quality", map.get("quality"));
+                    String src = map.get("source") != null ? String.valueOf(map.get("source")) : "kkphim";
+                    item.put("source", src);
+                    item.put("current_episode", "");
+
+                    String thumbLower = thumb.toLowerCase();
+                    String epSlugLower = map.get("lastEpisodeSlug") != null ? String.valueOf(map.get("lastEpisodeSlug")).toLowerCase() : "";
+                    boolean isTorrent = Boolean.TRUE.equals(map.get("isTorrent"))
+                            || Boolean.TRUE.equals(map.get("is_torrent"))
+                            || "tmdb".equalsIgnoreCase(src)
+                            || "torrent".equalsIgnoreCase(src)
+                            || map.get("imdbId") != null
+                            || map.get("tmdbId") != null
+                            || thumbLower.contains("image.tmdb.org")
+                            || epSlugLower.contains("real-debrid")
+                            || epSlugLower.contains("torrentio")
+                            || epSlugLower.contains("magnet:")
+                            || (slug.startsWith("tmdb-") || slug.startsWith("tmdb_") || slug.matches("^tt\\d+$") || slug.matches("^\\d+$"));
+                    if (isTorrent) {
+                        item.put("is_torrent", true);
+                        item.put("source", "tmdb");
+                        if (map.containsKey("imdbId")) item.put("imdb_id", map.get("imdbId"));
+                    }
+                    newWatchlist.put(item);
+                }
+            }
+            prefs.edit().putString("watchlist", newWatchlist.toString()).apply();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private static void saveCloudHistoryToPrefs(Context context, List<Map<String, Object>> historyCloud) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            JSONArray newHistory = new JSONArray();
+            if (historyCloud != null) {
+                for (Map<String, Object> map : historyCloud) {
+                    if (map == null) continue;
+                    JSONObject item = new JSONObject();
+                    String slug = map.get("slug") != null ? String.valueOf(map.get("slug")) : "";
+                    if (slug.isEmpty()) continue;
+                    item.put("slug", slug);
+                    item.put("name", map.get("name"));
+                    if (map.containsKey("originName")) item.put("original_name", map.get("originName"));
+
+                    String thumb = map.get("posterUrl") != null ? String.valueOf(map.get("posterUrl")) : "";
+                    if (thumb.isEmpty() && map.get("thumbUrl") != null) thumb = String.valueOf(map.get("thumbUrl"));
+                    item.put("thumb_url", thumb);
+                    item.put("poster_url", thumb);
+
+                    item.put("quality", map.get("quality"));
+                    String src = map.get("source") != null ? String.valueOf(map.get("source")) : "kkphim";
+                    item.put("source", src);
+                    item.put("current_episode", map.get("lastEpisodeName"));
+
+                    String thumbLower = thumb.toLowerCase();
+                    String epSlugLower = map.get("lastEpisodeSlug") != null ? String.valueOf(map.get("lastEpisodeSlug")).toLowerCase() : "";
+                    boolean isTorrent = Boolean.TRUE.equals(map.get("isTorrent"))
+                            || Boolean.TRUE.equals(map.get("is_torrent"))
+                            || "tmdb".equalsIgnoreCase(src)
+                            || "torrent".equalsIgnoreCase(src)
+                            || map.get("imdbId") != null
+                            || map.get("tmdbId") != null
+                            || thumbLower.contains("image.tmdb.org")
+                            || epSlugLower.contains("real-debrid")
+                            || epSlugLower.contains("torrentio")
+                            || epSlugLower.contains("magnet:")
+                            || (slug.startsWith("tmdb-") || slug.startsWith("tmdb_") || slug.matches("^tt\\d+$") || slug.matches("^\\d+$"));
+                    if (isTorrent) {
+                        item.put("is_torrent", true);
+                        item.put("source", "tmdb");
+                        if (map.containsKey("imdbId")) item.put("imdb_id", map.get("imdbId"));
+                        if (map.containsKey("season")) item.put("season", map.get("season"));
+                        if (map.containsKey("episode")) item.put("episode", map.get("episode"));
+                        if (map.containsKey("is_tv")) item.put("is_tv", map.get("is_tv"));
+                    }
+
+                    JSONObject watchedEp = new JSONObject();
+                    watchedEp.put("name", map.get("lastEpisodeName"));
+                    watchedEp.put("slug", map.get("lastEpisodeSlug"));
+                    if (map.containsKey("position")) watchedEp.put("position", map.get("position"));
+                    if (map.containsKey("duration")) watchedEp.put("duration", map.get("duration"));
+                    item.put("watchedEpisode", watchedEp);
+                    item.put("watchedAt", System.currentTimeMillis());
+
+                    newHistory.put(item);
+                }
+            }
+            prefs.edit().putString("history", newHistory.toString()).apply();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private static void applyCloudSnapshotToLocal(Context context, DocumentSnapshot doc) {
+        if (doc == null || !doc.exists()) return;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String cloudRdKey = (String) doc.get("rdApiKey");
+        if (cloudRdKey != null && !cloudRdKey.isEmpty() && prefs.getString("rd_api_key", "").isEmpty()) {
+            prefs.edit().putString("rd_api_key", cloudRdKey).apply();
+        }
+        // Cloud is source of truth (matching Web app behavior)
+        List<Map<String, Object>> watchlistCloud = (List<Map<String, Object>>) doc.get("watchlist");
+        List<Map<String, Object>> historyCloud = (List<Map<String, Object>>) doc.get("watchHistory");
+        saveCloudWatchlistToPrefs(context, watchlistCloud);
+        saveCloudHistoryToPrefs(context, historyCloud);
     }
 
     public static void fetchFromCloud(final Context context, final SyncCallback callback) {
@@ -418,190 +791,29 @@ public class FirebaseSyncManager {
                 return;
             }
 
-            mDb.collection("users").document(user.getUid())
-                .get()
+            final Context appCtx = context.getApplicationContext();
+            final DocumentReference docRef = mDb.collection("users").document(user.getUid());
+            docRef.get(Source.SERVER)
                 .addOnCompleteListener(new OnCompleteListener<DocumentSnapshot>() {
                     @Override
                     public void onComplete(Task<DocumentSnapshot> task) {
                         if (task.isSuccessful() && task.getResult() != null) {
                             DocumentSnapshot doc = task.getResult();
                             if (doc.exists()) {
-                                SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                                SharedPreferences.Editor editor = prefs.edit();
-
-                                List<Map<String, Object>> watchlistCloud = (List<Map<String, Object>>) doc.get("watchlist");
-                                List<Map<String, Object>> historyCloud = (List<Map<String, Object>>) doc.get("watchHistory");
-
-                                // 0. Sync Real-Debrid API Key nếu local chưa có
-                                String cloudRdKey = (String) doc.get("rdApiKey");
-                                if (cloudRdKey != null && !cloudRdKey.isEmpty() && prefs.getString("rd_api_key", "").isEmpty()) {
-                                    editor.putString("rd_api_key", cloudRdKey);
-                                }
-
-                                // 1. Merge Cloud Watchlist với Local Watchlist
-                                try {
-                                    String currentLocalWJson = prefs.getString("watchlist", "[]");
-                                    JSONArray currentLocalW = new JSONArray(currentLocalWJson);
-                                    JSONArray newWatchlist = new JSONArray();
-
-                                    // Cho toàn bộ Cloud Watchlist vào
-                                    if (watchlistCloud != null) {
-                                        for (Map<String, Object> map : watchlistCloud) {
-                                            JSONObject item = new JSONObject();
-                                            String slug = (String) map.get("slug");
-                                            item.put("slug", slug);
-                                            item.put("name", map.get("name"));
-                                            item.put("original_name", map.get("originName"));
-
-                                            String thumb = (String) map.get("posterUrl");
-                                            if (thumb == null || thumb.isEmpty()) thumb = (String) map.get("thumbUrl");
-                                            item.put("thumb_url", thumb);
-                                            item.put("poster_url", thumb);
-
-                                            item.put("quality", map.get("quality"));
-                                            String src = map.get("source") != null ? (String) map.get("source") : "kkphim";
-                                            item.put("source", src);
-                                            item.put("current_episode", "");
-
-                                            String thumbLower = thumb != null ? thumb.toLowerCase() : "";
-                                            String epSlugLower = map.get("lastEpisodeSlug") != null ? String.valueOf(map.get("lastEpisodeSlug")).toLowerCase() : "";
-                                            boolean isTorrent = Boolean.TRUE.equals(map.get("isTorrent"))
-                                                    || Boolean.TRUE.equals(map.get("is_torrent"))
-                                                    || "tmdb".equalsIgnoreCase(src)
-                                                    || "torrent".equalsIgnoreCase(src)
-                                                    || map.get("imdbId") != null
-                                                    || map.get("tmdbId") != null
-                                                    || thumbLower.contains("image.tmdb.org")
-                                                    || epSlugLower.contains("real-debrid")
-                                                    || epSlugLower.contains("torrentio")
-                                                    || epSlugLower.contains("magnet:")
-                                                    || (slug != null && (slug.startsWith("tmdb-") || slug.startsWith("tmdb_") || slug.matches("^tt\\d+$") || slug.matches("^\\d+$")));
-                                            if (isTorrent) {
-                                                item.put("is_torrent", true);
-                                                item.put("source", "tmdb");
-                                                if (map.containsKey("imdbId")) item.put("imdb_id", map.get("imdbId"));
-                                            }
-
-                                            newWatchlist.put(item);
-                                        }
-                                    }
-
-                                    // Thêm những phim ở Local chưa có trên Cloud
-                                    for (int i = 0; i < currentLocalW.length(); i++) {
-                                        JSONObject lItem = currentLocalW.getJSONObject(i);
-                                        String lSlug = lItem.optString("slug");
-                                        String lSource = lItem.optString("source", "kkphim");
-                                        boolean exists = false;
-                                        for (int j = 0; j < newWatchlist.length(); j++) {
-                                            JSONObject nItem = newWatchlist.getJSONObject(j);
-                                            if (lSlug.equals(nItem.optString("slug")) && lSource.equals(nItem.optString("source", "kkphim"))) {
-                                                exists = true;
-                                                break;
-                                            }
-                                        }
-                                        if (!exists) {
-                                            newWatchlist.put(lItem);
-                                        }
-                                    }
-                                    editor.putString("watchlist", newWatchlist.toString());
-                                } catch (Exception e) {
-                                    e.printStackTrace();
-                                }
-
-                                // 2. Merge Cloud History với Local History
-                                try {
-                                    String currentLocalHJson = prefs.getString("history", "[]");
-                                    JSONArray currentLocalH = new JSONArray(currentLocalHJson);
-                                    JSONArray newHistory = new JSONArray();
-
-                                    if (historyCloud != null) {
-                                        for (Map<String, Object> map : historyCloud) {
-                                            JSONObject item = new JSONObject();
-                                            String slug = (String) map.get("slug");
-                                            item.put("slug", slug);
-                                            item.put("name", map.get("name"));
-                                            if (map.containsKey("originName")) item.put("original_name", map.get("originName"));
-
-                                            String thumb = (String) map.get("posterUrl");
-                                            if (thumb == null || thumb.isEmpty()) thumb = (String) map.get("thumbUrl");
-                                            item.put("thumb_url", thumb);
-                                            item.put("poster_url", thumb);
-
-                                            item.put("quality", map.get("quality"));
-                                            String src = map.get("source") != null ? (String) map.get("source") : "kkphim";
-                                            item.put("source", src);
-                                            item.put("current_episode", map.get("lastEpisodeName"));
-
-                                            String thumbLower = thumb != null ? thumb.toLowerCase() : "";
-                                            String epSlugLower = map.get("lastEpisodeSlug") != null ? String.valueOf(map.get("lastEpisodeSlug")).toLowerCase() : "";
-                                            boolean isTorrent = Boolean.TRUE.equals(map.get("isTorrent"))
-                                                    || Boolean.TRUE.equals(map.get("is_torrent"))
-                                                    || "tmdb".equalsIgnoreCase(src)
-                                                    || "torrent".equalsIgnoreCase(src)
-                                                    || map.get("imdbId") != null
-                                                    || map.get("tmdbId") != null
-                                                    || thumbLower.contains("image.tmdb.org")
-                                                    || epSlugLower.contains("real-debrid")
-                                                    || epSlugLower.contains("torrentio")
-                                                    || epSlugLower.contains("magnet:")
-                                                    || (slug != null && (slug.startsWith("tmdb-") || slug.startsWith("tmdb_") || slug.matches("^tt\\d+$") || slug.matches("^\\d+$")));
-                                            if (isTorrent) {
-                                                item.put("is_torrent", true);
-                                                item.put("source", "tmdb");
-                                                if (map.containsKey("imdbId")) item.put("imdb_id", map.get("imdbId"));
-                                                if (map.containsKey("season")) item.put("season", map.get("season"));
-                                                if (map.containsKey("episode")) item.put("episode", map.get("episode"));
-                                                if (map.containsKey("is_tv")) item.put("is_tv", map.get("is_tv"));
-                                            }
-
-                                            JSONObject watchedEp = new JSONObject();
-                                            watchedEp.put("name", map.get("lastEpisodeName"));
-                                            watchedEp.put("slug", map.get("lastEpisodeSlug"));
-                                            if (map.containsKey("position")) watchedEp.put("position", map.get("position"));
-                                            if (map.containsKey("duration")) watchedEp.put("duration", map.get("duration"));
-                                            item.put("watchedEpisode", watchedEp);
-                                            item.put("watchedAt", System.currentTimeMillis());
-
-                                            newHistory.put(item);
-                                        }
-                                    }
-
-                                    // Thêm những phim local xem gần đây nếu chưa có
-                                    for (int i = 0; i < currentLocalH.length(); i++) {
-                                        JSONObject lItem = currentLocalH.getJSONObject(i);
-                                        String lSlug = lItem.optString("slug");
-                                        String lSource = lItem.optString("source", "kkphim");
-                                        boolean exists = false;
-                                        for (int j = 0; j < newHistory.length(); j++) {
-                                            JSONObject nItem = newHistory.getJSONObject(j);
-                                            if (lSlug.equals(nItem.optString("slug")) && lSource.equals(nItem.optString("source", "kkphim"))) {
-                                                exists = true;
-                                                break;
-                                            }
-                                        }
-                                        if (!exists && newHistory.length() < 50) {
-                                            newHistory.put(lItem);
-                                        }
-                                    }
-                                    editor.putString("history", newHistory.toString());
-                                } catch (Exception e) {
-                                    e.printStackTrace();
-                                }
-
-                                editor.apply();
-
-                                if (callback != null) {
-                                    callback.onSyncComplete();
-                                }
-                            } else {
-                                if (callback != null) {
-                                    callback.onSyncComplete();
-                                }
+                                applyCloudSnapshotToLocal(appCtx, doc);
                             }
+                            if (callback != null) callback.onSyncComplete();
                         } else {
-                            if (callback != null) {
-                                callback.onSyncComplete();
-                            }
+                            // Offline fallback
+                            docRef.get().addOnCompleteListener(new OnCompleteListener<DocumentSnapshot>() {
+                                @Override
+                                public void onComplete(Task<DocumentSnapshot> fbTask) {
+                                    if (fbTask.isSuccessful() && fbTask.getResult() != null && fbTask.getResult().exists()) {
+                                        applyCloudSnapshotToLocal(appCtx, fbTask.getResult());
+                                    }
+                                    if (callback != null) callback.onSyncComplete();
+                                }
+                            });
                         }
                     }
                 });

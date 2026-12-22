@@ -17,12 +17,13 @@
         android:visibility="visible" />
 
     <View
+        android:id="@+id/appBackdropOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@drawable/bg_cinematic_overlay" />
 
     <!-- CONTAINER 1: Home Screen Content -->
-    <ScrollView
+    <com.animeneko.app.SmoothScrollView
         android:id="@+id/homeScrollView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -240,7 +241,7 @@
                 android:paddingTop="4dp"
                 android:layout_marginBottom="14dp" />
 
-            <HorizontalScrollView
+            <com.animeneko.app.SmoothHorizontalScrollView
                 android:id="@+id/row2ScrollView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -256,7 +257,7 @@
                     android:clipChildren="false"
                     android:clipToPadding="false"
                     android:orientation="horizontal" />
-            </HorizontalScrollView>
+            </com.animeneko.app.SmoothHorizontalScrollView>
 
             <!-- Row 1: Phim Mới Cập Nhật -->
             <TextView
@@ -273,7 +274,7 @@
                 android:paddingTop="4dp"
                 android:layout_marginBottom="14dp" />
 
-            <HorizontalScrollView
+            <com.animeneko.app.SmoothHorizontalScrollView
                 android:id="@+id/row1ScrollView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -289,7 +290,7 @@
                     android:clipChildren="false"
                     android:clipToPadding="false"
                     android:orientation="horizontal" />
-            </HorizontalScrollView>
+            </com.animeneko.app.SmoothHorizontalScrollView>
 
             <!-- Row 3: Bảng Xếp Hạng Phim Bộ -->
             <TextView
@@ -307,7 +308,7 @@
                 android:paddingTop="4dp"
                 android:layout_marginBottom="14dp" />
  
-            <HorizontalScrollView
+            <com.animeneko.app.SmoothHorizontalScrollView
                 android:id="@+id/row3ScrollView"
                 android:visibility="gone"
                 android:layout_width="match_parent"
@@ -324,7 +325,7 @@
                     android:clipChildren="false"
                     android:clipToPadding="false"
                     android:orientation="horizontal" />
-            </HorizontalScrollView>
+            </com.animeneko.app.SmoothHorizontalScrollView>
 
             <!-- Row 5: Bảng Xếp Hạng Phim Lẻ -->
             <TextView
@@ -342,7 +343,7 @@
                 android:paddingTop="4dp"
                 android:layout_marginBottom="14dp" />
  
-            <HorizontalScrollView
+            <com.animeneko.app.SmoothHorizontalScrollView
                 android:id="@+id/row5ScrollView"
                 android:visibility="gone"
                 android:layout_width="match_parent"
@@ -359,7 +360,7 @@
                     android:clipChildren="false"
                     android:clipToPadding="false"
                     android:orientation="horizontal" />
-            </HorizontalScrollView>
+            </com.animeneko.app.SmoothHorizontalScrollView>
  
             <!-- Row 4: Bảng Xếp Hạng Anime -->
             <TextView
@@ -377,7 +378,7 @@
                 android:paddingTop="4dp"
                 android:layout_marginBottom="14dp" />
  
-            <HorizontalScrollView
+            <com.animeneko.app.SmoothHorizontalScrollView
                 android:id="@+id/row4ScrollView"
                 android:visibility="gone"
                 android:layout_width="match_parent"
@@ -393,12 +394,12 @@
                     android:clipChildren="false"
                     android:clipToPadding="false"
                     android:orientation="horizontal" />
-            </HorizontalScrollView>
+            </com.animeneko.app.SmoothHorizontalScrollView>
         </LinearLayout>
-    </ScrollView>
+    </com.animeneko.app.SmoothScrollView>
 
     <!-- CONTAINER Discover: Discover Screen Content -->
-    <ScrollView
+    <com.animeneko.app.SmoothScrollView
         android:id="@+id/discoverLayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -430,7 +431,7 @@
                 android:clipChildren="false"
                 android:clipToPadding="false">
 
-                <HorizontalScrollView
+                <com.animeneko.app.SmoothHorizontalScrollView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:scrollbars="none"
@@ -445,7 +446,7 @@
                         android:gravity="center_vertical"
                         android:clipChildren="false"
                         android:clipToPadding="false" />
-                </HorizontalScrollView>
+                </com.animeneko.app.SmoothHorizontalScrollView>
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -471,7 +472,7 @@
                 android:text="Phim Bộ Mới Nhất"
                 android:drawableStart="@drawable/ic_tv_series"
                 android:drawablePadding="10dp"
-                android:drawableTint="#00f076"
+                android:drawableTint="#d4a853"
                 android:gravity="center_vertical"
                 android:textColor="#f8fafc"
                 android:textSize="22sp"
@@ -481,7 +482,7 @@
                 android:paddingTop="4dp"
                 android:layout_marginBottom="14dp" />
 
-            <HorizontalScrollView
+            <com.animeneko.app.SmoothHorizontalScrollView
                 android:id="@+id/discoverRow1ScrollView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -497,7 +498,7 @@
                     android:clipChildren="false"
                     android:clipToPadding="false"
                     android:orientation="horizontal" />
-            </HorizontalScrollView>
+            </com.animeneko.app.SmoothHorizontalScrollView>
 
             <!-- Discover Row 2: Phim Lẻ -->
             <TextView
@@ -507,7 +508,7 @@
                 android:text="Phim Lẻ Mới Nhất"
                 android:drawableStart="@drawable/ic_movie_sm"
                 android:drawablePadding="10dp"
-                android:drawableTint="#00f076"
+                android:drawableTint="#d4a853"
                 android:gravity="center_vertical"
                 android:textColor="#f8fafc"
                 android:textSize="22sp"
@@ -517,7 +518,7 @@
                 android:paddingTop="4dp"
                 android:layout_marginBottom="14dp" />
 
-            <HorizontalScrollView
+            <com.animeneko.app.SmoothHorizontalScrollView
                 android:id="@+id/discoverRow2ScrollView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -533,7 +534,7 @@
                     android:clipChildren="false"
                     android:clipToPadding="false"
                     android:orientation="horizontal" />
-            </HorizontalScrollView>
+            </com.animeneko.app.SmoothHorizontalScrollView>
 
             <!-- Discover Row 3: Hoạt Hình -->
             <TextView
@@ -543,7 +544,7 @@
                 android:text="Anime &amp; Hoạt Hình"
                 android:drawableStart="@drawable/ic_anime"
                 android:drawablePadding="10dp"
-                android:drawableTint="#00f076"
+                android:drawableTint="#d4a853"
                 android:gravity="center_vertical"
                 android:textColor="#f8fafc"
                 android:textSize="22sp"
@@ -553,7 +554,7 @@
                 android:paddingTop="4dp"
                 android:layout_marginBottom="14dp" />
 
-            <HorizontalScrollView
+            <com.animeneko.app.SmoothHorizontalScrollView
                 android:id="@+id/discoverRow3ScrollView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -569,7 +570,7 @@
                     android:clipChildren="false"
                     android:clipToPadding="false"
                     android:orientation="horizontal" />
-            </HorizontalScrollView>
+            </com.animeneko.app.SmoothHorizontalScrollView>
 
             <!-- Discover Row 4: TV Shows -->
             <TextView
@@ -579,7 +580,7 @@
                 android:text="TV Shows &amp; Truyền Hình"
                 android:drawableStart="@drawable/ic_tv_shows"
                 android:drawablePadding="10dp"
-                android:drawableTint="#00f076"
+                android:drawableTint="#d4a853"
                 android:gravity="center_vertical"
                 android:textColor="#f8fafc"
                 android:textSize="22sp"
@@ -589,7 +590,7 @@
                 android:paddingTop="4dp"
                 android:layout_marginBottom="14dp" />
 
-            <HorizontalScrollView
+            <com.animeneko.app.SmoothHorizontalScrollView
                 android:id="@+id/discoverRow4ScrollView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -605,12 +606,12 @@
                     android:clipChildren="false"
                     android:clipToPadding="false"
                     android:orientation="horizontal" />
-            </HorizontalScrollView>
+            </com.animeneko.app.SmoothHorizontalScrollView>
         </LinearLayout>
-    </ScrollView>
+    </com.animeneko.app.SmoothScrollView>
 
     <!-- CONTAINER 2: Favorites Screen Content -->
-    <ScrollView
+    <com.animeneko.app.SmoothScrollView
         android:id="@+id/favoritesLayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -674,10 +675,10 @@
                 android:clipChildren="false"
                 android:clipToPadding="false" />
         </LinearLayout>
-    </ScrollView>
+    </com.animeneko.app.SmoothScrollView>
 
     <!-- CONTAINER 3: History Screen Content -->
-    <ScrollView
+    <com.animeneko.app.SmoothScrollView
         android:id="@+id/historyLayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -772,10 +773,10 @@
                 android:clipChildren="false"
                 android:clipToPadding="false" />
         </LinearLayout>
-    </ScrollView>
+    </com.animeneko.app.SmoothScrollView>
 
     <!-- CONTAINER 4: Search Screen Content -->
-    <ScrollView
+    <com.animeneko.app.SmoothScrollView
         android:id="@+id/searchLayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -853,7 +854,7 @@
                     android:fontFamily="@font/be_vietnam_pro"
                     android:drawableStart="@drawable/ic_search"
                     android:drawablePadding="12dp"
-                    android:drawableTint="#00f076"
+                    android:drawableTint="#d4a853"
                     android:paddingStart="20dp"
                     android:paddingEnd="20dp"
                     android:imeOptions="actionSearch"
@@ -888,10 +889,10 @@
                 android:clipChildren="false"
                 android:clipToPadding="false" />
         </LinearLayout>
-    </ScrollView>
+    </com.animeneko.app.SmoothScrollView>
 
     <!-- CONTAINER 5: See All / Category Content -->
-    <ScrollView
+    <com.animeneko.app.SmoothScrollView
         android:id="@+id/seeAllLayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -922,7 +923,7 @@
                 android:clipToPadding="false"
                 android:layout_marginBottom="20dp">
 
-                <HorizontalScrollView
+                <com.animeneko.app.SmoothHorizontalScrollView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:scrollbars="none"
@@ -937,7 +938,7 @@
                         android:gravity="center_vertical"
                         android:clipChildren="false"
                         android:clipToPadding="false" />
-                </HorizontalScrollView>
+                </com.animeneko.app.SmoothHorizontalScrollView>
 
                 <TextView
                     android:id="@+id/seeAllTitle"
@@ -975,7 +976,7 @@
                     android:textStyle="bold" />
 
                 <!-- Year horizontal scroll tags -->
-                <HorizontalScrollView
+                <com.animeneko.app.SmoothHorizontalScrollView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -990,7 +991,7 @@
                         android:orientation="horizontal"
                         android:clipChildren="false"
                         android:clipToPadding="false" />
-                </HorizontalScrollView>
+                </com.animeneko.app.SmoothHorizontalScrollView>
             </LinearLayout>
 
             <LinearLayout
@@ -1011,7 +1012,7 @@
                     android:textStyle="bold" />
 
                 <!-- Genre horizontal scroll tags -->
-                <HorizontalScrollView
+                <com.animeneko.app.SmoothHorizontalScrollView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -1026,7 +1027,7 @@
                         android:orientation="horizontal"
                         android:clipChildren="false"
                         android:clipToPadding="false" />
-                </HorizontalScrollView>
+                </com.animeneko.app.SmoothHorizontalScrollView>
             </LinearLayout>
 
             <!-- Results Grid Container -->
@@ -1095,7 +1096,7 @@
                     android:layout_marginStart="20dp" />
             </LinearLayout>
         </LinearLayout>
-    </ScrollView>
+    </com.animeneko.app.SmoothScrollView>
 
     <!-- Loading Indicator -->
     <ProgressBar
@@ -1104,7 +1105,7 @@
         android:layout_height="wrap_content"
         android:layout_centerInParent="true"
         android:visibility="gone"
-        android:indeterminateTint="#00f076" />
+        android:indeterminateTint="#d4a853" />
 
     <!-- Error / Retry Overlay when network fails or TMDb cannot load -->
     <LinearLayout
@@ -1121,7 +1122,7 @@
             android:layout_width="64dp"
             android:layout_height="64dp"
             android:src="@drawable/ic_movie_film"
-            android:tint="#00f076"
+            android:tint="#d4a853"
             android:layout_marginBottom="16dp" />
 
         <TextView
@@ -1307,7 +1308,7 @@
                 android:layout_width="44dp"
                 android:layout_height="44dp"
                 android:src="@drawable/ic_movie_film"
-                android:tint="#00f076"
+                android:tint="#d4a853"
                 android:padding="10dp"
                 android:scaleType="fitCenter"
                 android:background="@drawable/bg_nav_tab"
@@ -1371,7 +1372,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="  •  "
-            android:textColor="#00f076"
+            android:textColor="#d4a853"
             android:textSize="10sp"
             android:textStyle="bold" />
 

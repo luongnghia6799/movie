@@ -1,50 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="136dp"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
+    android:layout_height="204dp"
     android:padding="4dp"
     android:clipChildren="false"
     android:clipToPadding="false"
     android:focusable="true"
     android:clickable="true">
 
-    <RelativeLayout
-        android:layout_width="match_parent"
+    <FrameLayout
+        android:layout_width="128dp"
         android:layout_height="196dp"
         android:background="@drawable/movie_card_background"
-        android:padding="0dp"
         android:clipToOutline="true"
         android:clipChildren="true"
         android:clipToPadding="true">
 
+        <!-- Fixed dp size avoids requestLayout() when setImageBitmap() runs during scroll -->
         <ImageView
             android:id="@+id/moviePoster"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_width="128dp"
+            android:layout_height="196dp"
             android:scaleType="centerCrop"
-            android:background="#141923" />
+            android:background="#151310" />
 
-        <!-- Borderless Frosted Glass Sheen Overlay (GPU alpha-animated on focus) -->
+        <!-- Luxury Gold Glass Focus Sheen (GONE when unfocused = zero GPU overdraw) -->
         <View
             android:id="@+id/posterFocusSheen"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_width="128dp"
+            android:layout_height="196dp"
             android:alpha="0"
+            android:visibility="gone"
             android:background="@drawable/bg_poster_focus_sheen" />
 
-        <!-- Smooth Bottom Gradient Overlay -->
+        <!-- Bottom Scrim for Warm Ivory Typography -->
         <View
-            android:layout_width="match_parent"
+            android:layout_width="128dp"
             android:layout_height="84dp"
-            android:layout_alignParentBottom="true"
+            android:layout_gravity="bottom"
             android:background="@drawable/bg_movie_poster_overlay" />
 
         <!-- Bottom Information Container inside Poster -->
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="128dp"
             android:layout_height="wrap_content"
-            android:layout_alignParentBottom="true"
+            android:layout_gravity="bottom"
             android:orientation="vertical"
             android:paddingStart="9dp"
             android:paddingEnd="9dp"
@@ -55,7 +55,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="2dp"
-                android:textColor="#00f076"
+                android:textColor="#e8c77b"
                 android:textSize="10.5sp"
                 android:textStyle="bold"
                 android:fontFamily="@font/be_vietnam_pro"
@@ -66,7 +66,7 @@
                 android:id="@+id/movieTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="#f8fafc"
+                android:textColor="#f4efe6"
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:fontFamily="@font/be_vietnam_pro"
@@ -77,5 +77,5 @@
                 android:focusable="false"
                 android:gravity="start|center_vertical" />
         </LinearLayout>
-    </RelativeLayout>
-</LinearLayout>
+    </FrameLayout>
+</FrameLayout>

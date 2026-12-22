@@ -981,7 +981,7 @@ public class PlayerActivity extends Activity {
                 .putString("history", newArray.toString())
                 .putString(watchedKey, watchedArray.toString())
                 .apply();
-            FirebaseSyncManager.syncToCloud(this);
+            FirebaseSyncManager.upsertWatchHistoryItem(this, item);
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -1950,10 +1950,9 @@ public class PlayerActivity extends Activity {
                 public void onFocusChange(View v, boolean hasFocus) {
                     v.animate().cancel();
                     View sheen = v.findViewById(R.id.posterFocusSheen);
-                    long dur = hasFocus ? 220L : 170L;
-                    android.view.animation.PathInterpolator interp = new android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f);
-                    v.animate().scaleX(hasFocus ? 1.08f : 1.0f).scaleY(hasFocus ? 1.08f : 1.0f)
-                        .translationZ(hasFocus ? (6f * density) : 0f)
+                    long dur = hasFocus ? 160L : 130L;
+                    android.view.animation.PathInterpolator interp = new android.view.animation.PathInterpolator(0.16f, 1.0f, 0.3f, 1.0f);
+                    v.animate().scaleX(hasFocus ? 1.07f : 1.0f).scaleY(hasFocus ? 1.07f : 1.0f)
                         .setDuration(dur).setInterpolator(interp).start();
                     if (sheen != null) {
                         sheen.animate().cancel();

@@ -6,6 +6,22 @@ if (localPropsFile.exists()) {
     localPropsFile.withInputStream { localProps.load(it) }
 }
 def geminiApiKeys = localProps.getProperty('GEMINI_API_KEYS', '')
+def gitCommitSha = ''
+try {
+    def gitDir = new File(rootProject.projectDir.parentFile, '.git')
+    def headFile = new File(gitDir, 'HEAD')
+    if (headFile.exists()) {
+        def headText = headFile.text.trim()
+        if (headText.startsWith('ref:')) {
+            def refFile = new File(gitDir, headText.substring(4).trim())
+            if (refFile.exists()) {
+                gitCommitSha = refFile.text.trim().take(7)
+            }
+        } else {
+            gitCommitSha = headText.take(7)
+        }
+    }
+} catch (Exception ignored) {}
 
 android {
     namespace = "com.animeneko.app"
@@ -17,9 +33,10 @@ android {
         applicationId "com.animeneko.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3
-        versionName "1.0.3"
+        versionCode 4
+        versionName "1.0.4"
         buildConfigField "String", "GEMINI_API_KEYS", "\"${geminiApiKeys}\""
+        buildConfigField "String", "GIT_COMMIT_SHA", "\"${gitCommitSha}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

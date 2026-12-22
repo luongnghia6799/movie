@@ -277,20 +277,36 @@ public class DetailActivity extends Activity {
                 v.animate().cancel();
                 View sheen = v.findViewById(R.id.posterFocusSheen);
                 boolean isCard = (sheen != null);
-                float targetScale = hasFocus ? (isCard ? 1.07f : 1.05f) : 1.0f;
-                float targetZ = (hasFocus && isCard) ? (6f * getResources().getDisplayMetrics().density) : 0f;
-                long duration = hasFocus ? 220L : 170L;
+                float targetScale = hasFocus ? (isCard ? 1.06f : 1.04f) : 1.0f;
+                long duration = hasFocus ? 160L : 130L;
                 v.animate().scaleX(targetScale).scaleY(targetScale)
-                    .translationZ(targetZ)
                     .setDuration(duration)
                     .setInterpolator(FOCUS_INTERPOLATOR)
                     .start();
                 if (sheen != null) {
                     sheen.animate().cancel();
-                    sheen.animate().alpha(hasFocus ? 1f : 0f)
-                        .setDuration(duration)
-                        .setInterpolator(FOCUS_INTERPOLATOR)
-                        .start();
+                    if (hasFocus) {
+                        if (sheen.getVisibility() != View.VISIBLE) {
+                            sheen.setAlpha(0f);
+                            sheen.setVisibility(View.VISIBLE);
+                        }
+                        sheen.animate().alpha(1f)
+                            .setDuration(duration)
+                            .setInterpolator(FOCUS_INTERPOLATOR)
+                            .withEndAction(null)
+                            .start();
+                    } else if (sheen.getVisibility() == View.VISIBLE) {
+                        sheen.animate().alpha(0f)
+                            .setDuration(duration)
+                            .setInterpolator(FOCUS_INTERPOLATOR)
+                            .withEndAction(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (!v.isFocused()) sheen.setVisibility(View.GONE);
+                                }
+                            })
+                            .start();
+                    }
                 }
                 if (hasFocus) {
                     if (v == btnFavorite || v == btnResume) {
@@ -353,7 +369,7 @@ public class DetailActivity extends Activity {
         btnFavorite.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_favorites_sm, 0, 0, 0);
         btnFavorite.setCompoundDrawablePadding((int) (8 * getResources().getDisplayMetrics().density));
         boolean focused = btnFavorite.isFocused();
-        int fgColor = focused ? 0xff111318 : (isFavorite ? 0xff00f076 : 0xffe2e8f0);
+        int fgColor = focused ? 0xff111318 : (isFavorite ? 0xffe8c77b : 0xffe2e8f0);
         btnFavorite.setText(isFavorite ? "Đã Yêu thích" : "Thêm Yêu thích");
         btnFavorite.setTextColor(fgColor);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
@@ -366,6 +382,24 @@ public class DetailActivity extends Activity {
         String favStr = prefs.getString("watchlist", "[]");
         try {
             JSONArray favArray = new JSONArray(favStr);
+            JSONObject toggledItem = new JSONObject();
+            toggledItem.put("slug", slug);
+            toggledItem.put("name", animeName);
+            toggledItem.put("thumb_url", thumbUrl);
+            toggledItem.put("poster_url", thumbUrl);
+            toggledItem.put("original_name", originalName);
+            toggledItem.put("current_episode", currentEpisode);
+            toggledItem.put("quality", quality);
+            boolean isTorrentFlag = getIntent().getBooleanExtra("is_torrent", false)
+                    || (slug != null && (slug.startsWith("tmdb-") || slug.startsWith("tmdb_")))
+                    || "tmdb".equalsIgnoreCase(currentSource);
+            if (isTorrentFlag) {
+                toggledItem.put("is_torrent", true);
+                toggledItem.put("source", "tmdb");
+            } else {
+                toggledItem.put("source", currentSource);
+            }
+
             if (isFavorite) {
                 // Remove
                 JSONArray newArray = new JSONArray();
@@ -380,29 +414,12 @@ public class DetailActivity extends Activity {
                 Toast.makeText(this, "Đã xóa khỏi danh sách yêu thích", Toast.LENGTH_SHORT).show();
             } else {
                 // Add
-                JSONObject item = new JSONObject();
-                item.put("slug", slug);
-                item.put("name", animeName);
-                item.put("thumb_url", thumbUrl);
-                item.put("poster_url", thumbUrl);
-                item.put("original_name", originalName);
-                item.put("current_episode", currentEpisode);
-                item.put("quality", quality);
-                boolean isTorrent = getIntent().getBooleanExtra("is_torrent", false)
-                        || (slug != null && (slug.startsWith("tmdb-") || slug.startsWith("tmdb_")))
-                        || "tmdb".equalsIgnoreCase(currentSource);
-                if (isTorrent) {
-                    item.put("is_torrent", true);
-                    item.put("source", "tmdb");
-                } else {
-                    item.put("source", currentSource);
-                }
-                favArray.put(item);
+                favArray.put(toggledItem);
                 isFavorite = true;
                 Toast.makeText(this, "Đã thêm vào danh sách yêu thích", Toast.LENGTH_SHORT).show();
             }
             prefs.edit().putString("watchlist", favArray.toString()).apply();
-            FirebaseSyncManager.syncToCloud(this);
+            FirebaseSyncManager.updateWatchlistItem(this, toggledItem, isFavorite);
             updateFavoriteButton();
         } catch (Exception e) {
             e.printStackTrace();
@@ -1069,8 +1086,8 @@ public class DetailActivity extends Activity {
             titleUpper.contains("VIET") || titleUpper.contains(".VN") || titleUpper.contains("MULTI-AUDIO")) {
             info.hasInternalVi = true;
             info.badgeText = "SẴN THUYẾT MINH / SUB";
-            info.badgeColor = 0xff00f076; // Emerald green
-            info.badgeBgColor = 0x2500f076;
+            info.badgeColor = 0xffe8c77b; // Emerald green
+            info.badgeBgColor = 0x25d4a853;
             return info;
         }
 
@@ -1102,13 +1119,13 @@ public class DetailActivity extends Activity {
         TextView qBadge = new TextView(DetailActivity.this);
         String qText = s.quality != null && !s.quality.isEmpty() ? s.quality : "HD";
         qBadge.setText(qText);
-        qBadge.setTextColor(0xff00f076); // Emerald
+        qBadge.setTextColor(0xffe8c77b); // Emerald
         qBadge.setTextSize(10.5f);
         applyAppFont(qBadge, true);
         android.graphics.drawable.GradientDrawable qBg = new android.graphics.drawable.GradientDrawable();
-        qBg.setColor(0x2000f076);
+        qBg.setColor(0x20d4a853);
         qBg.setCornerRadius(4 * getResources().getDisplayMetrics().density);
-        qBg.setStroke((int) (1 * getResources().getDisplayMetrics().density), 0xff00f076);
+        qBg.setStroke((int) (1 * getResources().getDisplayMetrics().density), 0xffe8c77b);
         qBadge.setBackground(qBg);
         int pLR = (int) (7 * getResources().getDisplayMetrics().density);
         int pTB = (int) (2.5f * getResources().getDisplayMetrics().density);
@@ -1154,11 +1171,11 @@ public class DetailActivity extends Activity {
             rightBadge.setBackground(rBg);
         } else if (s.isRdCached) {
             rightBadge.setText("RD+");
-            rightBadge.setTextColor(0xff00f076); // Emerald Green for instant cached streams
+            rightBadge.setTextColor(0xffe8c77b); // Emerald Green for instant cached streams
             android.graphics.drawable.GradientDrawable rBg = new android.graphics.drawable.GradientDrawable();
-            rBg.setColor(0x2500f076);
+            rBg.setColor(0x25d4a853);
             rBg.setCornerRadius(4 * getResources().getDisplayMetrics().density);
-            rBg.setStroke((int) (1 * getResources().getDisplayMetrics().density), 0xff00f076);
+            rBg.setStroke((int) (1 * getResources().getDisplayMetrics().density), 0xffe8c77b);
             rightBadge.setBackground(rBg);
         } else if (s.isRealDebrid) {
             rightBadge.setText("RD");
@@ -2081,15 +2098,29 @@ public class DetailActivity extends Activity {
                     }
                     v.animate().cancel();
                     View sheen = v.findViewById(R.id.posterFocusSheen);
-                    long duration = hasFocus ? 220L : 170L;
-                    float targetScale = hasFocus ? 1.08f : 1.0f;
-                    float targetZ = hasFocus ? (6f * getResources().getDisplayMetrics().density) : 0f;
-                    v.animate().scaleX(targetScale).scaleY(targetScale).translationZ(targetZ)
+                    long duration = hasFocus ? 160L : 130L;
+                    float targetScale = hasFocus ? 1.07f : 1.0f;
+                    v.animate().scaleX(targetScale).scaleY(targetScale)
                         .setDuration(duration).setInterpolator(FOCUS_INTERPOLATOR).start();
                     if (sheen != null) {
                         sheen.animate().cancel();
-                        sheen.animate().alpha(hasFocus ? 1f : 0f)
-                            .setDuration(duration).setInterpolator(FOCUS_INTERPOLATOR).start();
+                        if (hasFocus) {
+                            if (sheen.getVisibility() != View.VISIBLE) {
+                                sheen.setAlpha(0f);
+                                sheen.setVisibility(View.VISIBLE);
+                            }
+                            sheen.animate().alpha(1f)
+                                .setDuration(duration).setInterpolator(FOCUS_INTERPOLATOR).withEndAction(null).start();
+                        } else if (sheen.getVisibility() == View.VISIBLE) {
+                            sheen.animate().alpha(0f)
+                                .setDuration(duration).setInterpolator(FOCUS_INTERPOLATOR)
+                                .withEndAction(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (!v.isFocused()) sheen.setVisibility(View.GONE);
+                                    }
+                                }).start();
+                        }
                     }
                     if (hasFocus) {
                         scrollToView(v);
@@ -2294,7 +2325,7 @@ public class DetailActivity extends Activity {
                     pageBtn.setFocusable(true);
                     pageBtn.setAllCaps(false);
                     pageBtn.setBackgroundResource(R.drawable.btn_tab_background);
-                    pageBtn.setTextColor(currentPage == pageIndex ? 0xff00f076 : 0xffffffff);
+                    pageBtn.setTextColor(currentPage == pageIndex ? 0xffe8c77b : 0xffffffff);
                     pageBtn.setGravity(android.view.Gravity.CENTER);
                     int padPageH = (int) (16 * density);
                     pageBtn.setPadding(padPageH, 0, padPageH, 0);
@@ -2459,7 +2490,7 @@ public class DetailActivity extends Activity {
 
                 if (isWatched) {
                     text.setText("✓ " + displayText);
-                    text.setTextColor(0xff00f076);
+                    text.setTextColor(0xffe8c77b);
                     if (!usePreviewCards) text.setBackgroundResource(R.drawable.bg_episode_watched);
                 } else {
                     text.setText(displayText);
@@ -2478,7 +2509,7 @@ public class DetailActivity extends Activity {
                             scrollToView(v);
                         } else {
                             if (isWatched) {
-                                text.setTextColor(0xff00f076);
+                                text.setTextColor(0xffe8c77b);
                             } else {
                                 text.setTextColor(0xfff8fafc);
                             }

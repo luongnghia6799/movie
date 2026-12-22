@@ -183,6 +183,22 @@ public class MainActivity extends Activity {
         });
 
         rootMainLayout = findViewById(R.id.rootMainLayout);
+        View appBackdropOverlay = findViewById(R.id.appBackdropOverlay);
+        if (isLowRamDevice) {
+            // Eliminate 3x fullscreen 1080p alpha-blend overdraw on 2GB RAM TVs (e.g. Sony 43X8000G)
+            View bgImg = findViewById(R.id.appBackgroundImageView);
+            if (bgImg != null) bgImg.setVisibility(View.GONE);
+            if (appBackdropOverlay != null) appBackdropOverlay.setVisibility(View.GONE);
+        }
+        // Silent check for newer GitHub Release (by commit SHA & version tag) after startup settles
+        marqueeHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!isFinishing() && !isDestroyed()) {
+                    AppUpdateManager.checkForUpdates(MainActivity.this, false);
+                }
+            }
+        }, 3500);
         headerLayout = findViewById(R.id.headerLayout);
         heroLayout = findViewById(R.id.heroLayout);
         heroBadge = findViewById(R.id.heroBadge);
@@ -240,10 +256,10 @@ public class MainActivity extends Activity {
         btnTabAccount = findViewById(R.id.btnTabAccount);
         btnTabSearch = findViewById(R.id.btnTabSearch);
         
-        // Khởi tạo Firebase SDK Native & Tự động đăng nhập mặc định
+        // Khởi tạo Firebase SDK Native & Tự động đăng nhập mặc định + Đồng bộ thời gian thực
         try {
             FirebaseSyncManager.init();
-            FirebaseSyncManager.ensureDefaultLogin(this, new FirebaseSyncManager.SyncCallback() {
+            final FirebaseSyncManager.SyncCallback refreshSyncedUi = new FirebaseSyncManager.SyncCallback() {
                 @Override
                 public void onSyncComplete() {
                     if (!isFinishing() && !isDestroyed()) {
@@ -265,6 +281,13 @@ public class MainActivity extends Activity {
                             }
                         });
                     }
+                }
+            };
+            FirebaseSyncManager.ensureDefaultLogin(this, new FirebaseSyncManager.SyncCallback() {
+                @Override
+                public void onSyncComplete() {
+                    refreshSyncedUi.onSyncComplete();
+                    FirebaseSyncManager.startRealtimeSync(MainActivity.this, refreshSyncedUi);
                 }
             });
         } catch (Throwable t) {
@@ -506,6 +529,27 @@ public class MainActivity extends Activity {
                     FirebaseSyncManager.showAccountDialog(MainActivity.this, btnTabAccount, new FirebaseSyncManager.SyncCallback() {
                         @Override
                         public void onSyncComplete() {
+                            if (FirebaseSyncManager.isUserLoggedIn()) {
+                                FirebaseSyncManager.startRealtimeSync(MainActivity.this, new FirebaseSyncManager.SyncCallback() {
+                                    @Override
+                                    public void onSyncComplete() {
+                                        if (!isFinishing() && !isDestroyed()) {
+                                            runOnUiThread(new Runnable() {
+                                                @Override
+                                                public void run() {
+                                                    updateDashboard();
+                                                    if ("favorites".equals(activeTab)) loadFavorites();
+                                                    else if ("history".equals(activeTab)) loadHistory();
+                                                    loadHistoryRow();
+                                                    updateTabStyles();
+                                                }
+                                            });
+                                        }
+                                    }
+                                });
+                            } else {
+                                FirebaseSyncManager.stopRealtimeSync();
+                            }
                             updateDashboard();
                             if ("favorites".equals(activeTab)) {
                                 loadFavorites();
@@ -548,7 +592,7 @@ public class MainActivity extends Activity {
             public void onClick(View v) {
                 SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
                 prefs.edit().putString("history", "[]").apply();
-                FirebaseSyncManager.syncToCloud(MainActivity.this);
+                FirebaseSyncManager.clearCloudHistory(MainActivity.this);
                 Toast.makeText(MainActivity.this, "Đã xóa toàn bộ lịch sử xem", Toast.LENGTH_SHORT).show();
                 loadHistory();
             }
@@ -704,6 +748,8 @@ public class MainActivity extends Activity {
         super.onDestroy();
         clockHandler.removeCallbacks(clockRunnable);
         backdropHandler.removeCallbacksAndMessages(null);
+        marqueeHandler.removeCallbacksAndMessages(null);
+        FirebaseSyncManager.stopRealtimeSync();
         NetworkUtils.clearPendingImageLoads();
     }
 
@@ -1022,28 +1068,30 @@ public class MainActivity extends Activity {
     }
 
     private void setupFocusScale(final View view, final String backdropUrl, final String movieName, final String movieDesc) {
+        // Cache child lookups once at bind time so onFocusChange does zero tree walks
+        final TextView cachedTitleTv = view.findViewById(R.id.movieTitle);
+        final View cachedSheen = view.findViewById(R.id.posterFocusSheen);
         view.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(final View v, boolean hasFocus) {
-                applyScale(v, hasFocus);
-                final TextView titleTv = v.findViewById(R.id.movieTitle);
-                if (titleTv != null) {
+                applyScale(v, cachedSheen, hasFocus);
+                if (cachedTitleTv != null) {
                     if (pendingMarqueeRunnable != null) {
                         marqueeHandler.removeCallbacks(pendingMarqueeRunnable);
                         pendingMarqueeRunnable = null;
                     }
                     if (!hasFocus) {
-                        titleTv.setSelected(false);
+                        cachedTitleTv.setSelected(false);
                     } else {
                         pendingMarqueeRunnable = new Runnable() {
                             @Override
                             public void run() {
                                 if (v.isFocused()) {
-                                    titleTv.setSelected(true);
+                                    cachedTitleTv.setSelected(true);
                                 }
                             }
                         };
-                        marqueeHandler.postDelayed(pendingMarqueeRunnable, 380);
+                        marqueeHandler.postDelayed(pendingMarqueeRunnable, 420);
                     }
                 }
 
@@ -1054,16 +1102,16 @@ public class MainActivity extends Activity {
                     } else if (v == btnNavSourceKKPhim || v == btnNavSourceOPhim || v == btnNavSourceVSMOV || v == btnNavSourceNguonC) {
                         updateNavSourceUI();
                     } else if (v == btnHeroPlay || v == btnRetryHome) {
-                        tv.setTextColor(0xff111318);
+                        tv.setTextColor(0xff0e0c09);
                     } else if (v == btnClearHistory) {
-                        tv.setTextColor(hasFocus ? 0xff111318 : 0xfff87171);
+                        tv.setTextColor(hasFocus ? 0xff0e0c09 : 0xfff87171);
                     } else {
-                        tv.setTextColor(hasFocus ? 0xff111318 : (tv.isSelected() ? 0xffffffff : 0xffd1d5db));
+                        tv.setTextColor(hasFocus ? 0xff0e0c09 : (tv.isSelected() ? 0xffe8c77b : 0xffd2cabd));
                     }
                 }
                 if (hasFocus) {
-                    preloadAdjacentCards(v);
-                    if (backdropUrl != null && !backdropUrl.isEmpty()) {
+                    scheduleDeferredPreload(v);
+                    if (!isLowRamDevice && backdropUrl != null && !backdropUrl.isEmpty()) {
                         updateDynamicBackdrop(backdropUrl, movieName, movieDesc);
                     }
                     smoothScrollFocusedViewIntoPlace(v);
@@ -1073,20 +1121,37 @@ public class MainActivity extends Activity {
     }
 
     private static final android.view.animation.Interpolator FOCUS_INTERPOLATOR =
-            new android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1.0f);
+            new android.view.animation.PathInterpolator(0.16f, 1.0f, 0.3f, 1.0f);
     private static final android.view.animation.Interpolator SCROLL_INTERPOLATOR =
             new android.view.animation.PathInterpolator(0.2f, 0.0f, 0.0f, 1.0f);
     private android.animation.ObjectAnimator activeVerticalScrollAnim = null;
     private android.animation.ObjectAnimator activeHorizontalScrollAnim = null;
     private final android.os.Handler marqueeHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable pendingMarqueeRunnable = null;
+    private Runnable pendingPreloadRunnable = null;
+
+    private void scheduleDeferredPreload(final View focusedView) {
+        if (pendingPreloadRunnable != null) {
+            marqueeHandler.removeCallbacks(pendingPreloadRunnable);
+        }
+        // Defer bitmap decoding/texture uploads until rapid DPAD scrolling pauses for 140ms
+        pendingPreloadRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (!isFinishing() && !isDestroyed()) {
+                    preloadAdjacentCards(focusedView);
+                }
+            }
+        };
+        marqueeHandler.postDelayed(pendingPreloadRunnable, isLowRamDevice ? 150 : 90);
+    }
 
     private void smoothScrollFocusedViewIntoPlace(final View v) {
         if (v == null) return;
         try {
             final float density = getResources().getDisplayMetrics().density;
 
-            // 1. Smooth horizontal glide inside parent HorizontalScrollView (Google TV style)
+            // 1. Smooth horizontal glide inside parent SmoothHorizontalScrollView
             android.view.ViewParent parent = v.getParent();
             android.widget.HorizontalScrollView parentHScroll = null;
             while (parent != null) {
@@ -1111,13 +1176,13 @@ public class MainActivity extends Activity {
                     activeHorizontalScrollAnim = android.animation.ObjectAnimator.ofInt(
                             parentHScroll, "scrollX", currentX, targetX
                     );
-                    activeHorizontalScrollAnim.setDuration(220);
+                    activeHorizontalScrollAnim.setDuration(165);
                     activeHorizontalScrollAnim.setInterpolator(SCROLL_INTERPOLATOR);
                     activeHorizontalScrollAnim.start();
                 }
             }
 
-            // 2. Smooth vertical glide inside active ScrollView using unscaled layout coordinates
+            // 2. Smooth vertical glide inside active SmoothScrollView
             ScrollView activeScrollView = null;
             if (homeScrollView != null && homeScrollView.getVisibility() == View.VISIBLE) {
                 activeScrollView = homeScrollView;
@@ -1147,7 +1212,7 @@ public class MainActivity extends Activity {
                     activeVerticalScrollAnim = android.animation.ObjectAnimator.ofInt(
                             activeScrollView, "scrollY", currentY, targetY
                     );
-                    activeVerticalScrollAnim.setDuration(240);
+                    activeVerticalScrollAnim.setDuration(180);
                     activeVerticalScrollAnim.setInterpolator(SCROLL_INTERPOLATOR);
                     activeVerticalScrollAnim.start();
                 }
@@ -1158,30 +1223,52 @@ public class MainActivity extends Activity {
     }
 
     private void applyScale(final View v, boolean hasFocus) {
+        applyScale(v, v != null ? v.findViewById(R.id.posterFocusSheen) : null, hasFocus);
+    }
+
+    private void applyScale(final View v, final View sheen, boolean hasFocus) {
         if (v == null) return;
         v.animate().cancel();
-        View sheen = v.findViewById(R.id.posterFocusSheen);
         boolean isPosterCard = (sheen != null);
-        float targetScale = hasFocus ? (isPosterCard ? 1.08f : 1.05f) : 1.0f;
-        float targetZ = (hasFocus && isPosterCard) ? (6f * getResources().getDisplayMetrics().density) : 0f;
-        long duration = hasFocus ? 220L : 170L;
+        float targetScale = hasFocus ? (isPosterCard ? 1.07f : 1.04f) : 1.0f;
+        long duration = hasFocus ? 160L : 130L;
 
-        // Direct RenderNode transform without .withLayer() avoids GPU FBO allocation stutter
+        // Pure GPU scale transform: NO .withLayer() (FBO thrash) and NO translationZ (2-pass shadows on Mali-T860)
         v.animate()
             .scaleX(targetScale)
             .scaleY(targetScale)
-            .translationZ(targetZ)
             .setDuration(duration)
             .setInterpolator(FOCUS_INTERPOLATOR)
             .start();
 
         if (sheen != null) {
             sheen.animate().cancel();
-            sheen.animate()
-                .alpha(hasFocus ? 1f : 0f)
-                .setDuration(duration)
-                .setInterpolator(FOCUS_INTERPOLATOR)
-                .start();
+            if (hasFocus) {
+                if (sheen.getVisibility() != View.VISIBLE) {
+                    sheen.setAlpha(0f);
+                    sheen.setVisibility(View.VISIBLE);
+                }
+                sheen.animate()
+                    .alpha(1f)
+                    .setDuration(duration)
+                    .setInterpolator(FOCUS_INTERPOLATOR)
+                    .withEndAction(null)
+                    .start();
+            } else if (sheen.getVisibility() == View.VISIBLE) {
+                sheen.animate()
+                    .alpha(0f)
+                    .setDuration(duration)
+                    .setInterpolator(FOCUS_INTERPOLATOR)
+                    .withEndAction(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!v.isFocused()) {
+                                sheen.setVisibility(View.GONE);
+                            }
+                        }
+                    })
+                    .start();
+            }
         }
     }
 
@@ -1354,7 +1441,7 @@ public class MainActivity extends Activity {
                 }
             }
             prefs.edit().putString("history", newArray.toString()).apply();
-            FirebaseSyncManager.syncToCloud(MainActivity.this);
+            FirebaseSyncManager.removeWatchHistoryItem(MainActivity.this, slugToRemove);
             Toast.makeText(MainActivity.this, "Đã xóa khỏi lịch sử xem", Toast.LENGTH_SHORT).show();
             // Refresh history screen, continue row, and hero banner
             loadHistory();
@@ -2312,7 +2399,7 @@ public class MainActivity extends Activity {
                         badge.setVisibility(View.VISIBLE);
                         badge.setText(item.optString("badgeText", ""));
                         badge.setBackground(null);
-                        badge.setTextColor(0xff00f076);
+                        badge.setTextColor(0xffe8c77b);
                     }
                 } else if (item.has("watchedEpisode")) {
                     JSONObject watchedEp = item.optJSONObject("watchedEpisode");
@@ -2331,7 +2418,7 @@ public class MainActivity extends Activity {
                             badge.setVisibility(View.VISIBLE);
                             badge.setText(cleanText);
                             badge.setBackground(null);
-                            badge.setTextColor(0xff00f076);
+                            badge.setTextColor(0xffe8c77b);
                         } else {
                             badge.setVisibility(View.GONE);
                         }
@@ -2748,7 +2835,7 @@ public class MainActivity extends Activity {
                     badge.setVisibility(View.VISIBLE);
                     badge.setText(item.optString("badgeText", ""));
                     badge.setBackground(null);
-                    badge.setTextColor(0xff00f076);
+                    badge.setTextColor(0xffe8c77b);
                 } else if (item.has("watchedEpisode")) {
                     JSONObject watchedEp = item.optJSONObject("watchedEpisode");
                     boolean isTV = item.optBoolean("is_tv", false) || item.optInt("season", 0) > 0 || (watchedEp != null && watchedEp.optInt("season", 0) > 0);
@@ -2764,7 +2851,7 @@ public class MainActivity extends Activity {
                             badge.setVisibility(View.VISIBLE);
                             badge.setText(cleanText);
                             badge.setBackground(null);
-                            badge.setTextColor(0xff00f076);
+                            badge.setTextColor(0xffe8c77b);
                         } else {
                             badge.setVisibility(View.GONE);
                         }
@@ -3254,7 +3341,7 @@ public class MainActivity extends Activity {
             tab.setFocusable(true);
             tab.setClickable(true);
             tab.setSelected(isSelected);
-            tab.setTextColor(isSelected ? 0xff00f076 : 0xff4b5563);
+            tab.setTextColor(isSelected ? 0xffe8c77b : 0xff4b5563);
             tab.setPadding((int) (4 * density), (int) (2 * density), (int) (4 * density), (int) (2 * density));
 
             if (i == 0) {
@@ -3266,7 +3353,7 @@ public class MainActivity extends Activity {
                 public void onFocusChange(View v, boolean hasFocus) {
                     v.animate().cancel();
                     v.animate().scaleX(hasFocus ? 1.05f : 1.0f).scaleY(hasFocus ? 1.05f : 1.0f).setDuration(hasFocus ? 200 : 160).setInterpolator(FOCUS_INTERPOLATOR).start();
-                    tab.setTextColor(hasFocus ? 0xffffffff : (tab.isSelected() ? 0xff00f076 : 0xff4b5563));
+                    tab.setTextColor(hasFocus ? 0xffffffff : (tab.isSelected() ? 0xffe8c77b : 0xff4b5563));
                 }
             });
 
