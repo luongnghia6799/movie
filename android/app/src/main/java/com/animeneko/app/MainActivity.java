@@ -1169,7 +1169,9 @@ public class MainActivity extends Activity {
                 int leadMargin = (int) (36 * density);
                 int maxScrollX = Math.max(0, parentHScroll.getChildAt(0).getWidth() - viewportW);
                 int targetX = Math.max(0, Math.min(hRect.left - leadMargin, maxScrollX));
-                if (Math.abs(targetX - currentX) > (int) (8 * density)) {
+                if (parentHScroll instanceof SmoothHorizontalScrollView) {
+                    ((SmoothHorizontalScrollView) parentHScroll).smoothScrollToTargetX(targetX);
+                } else if (Math.abs(targetX - currentX) > (int) (8 * density)) {
                     if (activeHorizontalScrollAnim != null) {
                         activeHorizontalScrollAnim.cancel();
                     }
@@ -1205,16 +1207,20 @@ public class MainActivity extends Activity {
                 int offset = (int) (96 * density);
                 int maxScrollY = Math.max(0, activeScrollView.getChildAt(0).getHeight() - activeScrollView.getHeight());
                 int targetY = Math.max(0, Math.min(vRect.top - offset, maxScrollY));
-                if (Math.abs(targetY - currentY) > (int) (24 * density)) {
-                    if (activeVerticalScrollAnim != null) {
-                        activeVerticalScrollAnim.cancel();
+                if (Math.abs(targetY - currentY) > (int) (20 * density)) {
+                    if (activeScrollView instanceof SmoothScrollView) {
+                        ((SmoothScrollView) activeScrollView).smoothScrollToTargetY(targetY);
+                    } else {
+                        if (activeVerticalScrollAnim != null) {
+                            activeVerticalScrollAnim.cancel();
+                        }
+                        activeVerticalScrollAnim = android.animation.ObjectAnimator.ofInt(
+                                activeScrollView, "scrollY", currentY, targetY
+                        );
+                        activeVerticalScrollAnim.setDuration(180);
+                        activeVerticalScrollAnim.setInterpolator(SCROLL_INTERPOLATOR);
+                        activeVerticalScrollAnim.start();
                     }
-                    activeVerticalScrollAnim = android.animation.ObjectAnimator.ofInt(
-                            activeScrollView, "scrollY", currentY, targetY
-                    );
-                    activeVerticalScrollAnim.setDuration(180);
-                    activeVerticalScrollAnim.setInterpolator(SCROLL_INTERPOLATOR);
-                    activeVerticalScrollAnim.start();
                 }
             }
         } catch (Exception e) {
@@ -2200,7 +2206,8 @@ public class MainActivity extends Activity {
             }
             
             LayoutInflater inflater = LayoutInflater.from(this);
-            int limit = Math.min(items.length(), 20);
+            int maxRowItems = isLowRamDevice ? 12 : 20;
+            int limit = Math.min(items.length(), maxRowItems);
             boolean suggestionsAdded = false;
 
             for (int i = 0; i < limit; i++) {

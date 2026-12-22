@@ -8,21 +8,25 @@
     android:focusable="true"
     android:clickable="true">
 
+    <!-- Zero clipToOutline (avoids GPU stencil pass per card on Mali-T860); rounded via GPU BitmapShader -->
     <FrameLayout
         android:layout_width="128dp"
-        android:layout_height="196dp"
-        android:background="@drawable/movie_card_background"
-        android:clipToOutline="true"
-        android:clipChildren="true"
-        android:clipToPadding="true">
+        android:layout_height="196dp">
 
-        <!-- Fixed dp size avoids requestLayout() when setImageBitmap() runs during scroll -->
+        <!-- Fixed dp size avoids requestLayout() when image arrives during scroll -->
         <ImageView
             android:id="@+id/moviePoster"
             android:layout_width="128dp"
             android:layout_height="196dp"
             android:scaleType="centerCrop"
-            android:background="#151310" />
+            android:background="@drawable/movie_card_background" />
+
+        <!-- Bottom Scrim for Warm Ivory Typography -->
+        <View
+            android:layout_width="128dp"
+            android:layout_height="84dp"
+            android:layout_gravity="bottom"
+            android:background="@drawable/bg_movie_poster_overlay" />
 
         <!-- Luxury Gold Glass Focus Sheen (GONE when unfocused = zero GPU overdraw) -->
         <View
@@ -32,13 +36,6 @@
             android:alpha="0"
             android:visibility="gone"
             android:background="@drawable/bg_poster_focus_sheen" />
-
-        <!-- Bottom Scrim for Warm Ivory Typography -->
-        <View
-            android:layout_width="128dp"
-            android:layout_height="84dp"
-            android:layout_gravity="bottom"
-            android:background="@drawable/bg_movie_poster_overlay" />
 
         <!-- Bottom Information Container inside Poster -->
         <LinearLayout

@@ -212,6 +212,22 @@ public class NetworkUtils {
         loadImage(urlString, imageView, DEFAULT_POSTER_WIDTH, DEFAULT_POSTER_HEIGHT);
     }
 
+    private static void applyBitmapToImageView(ImageView iv, Bitmap bm) {
+        if (iv == null || bm == null || bm.isRecycled()) return;
+        if (iv.getId() == R.id.moviePoster) {
+            // Single-pass GPU BitmapShader rounding (eliminates clipToOutline stencil bottleneck on Mali-T860)
+            androidx.core.graphics.drawable.RoundedBitmapDrawable rbd =
+                    androidx.core.graphics.drawable.RoundedBitmapDrawableFactory.create(iv.getResources(), bm);
+            float density = iv.getResources().getDisplayMetrics().density;
+            rbd.setCornerRadius(10f * density);
+            rbd.setAntiAlias(true);
+            iv.setBackground(null);
+            iv.setImageDrawable(rbd);
+        } else {
+            iv.setImageBitmap(bm);
+        }
+    }
+
     public static void loadImage(final String urlString, final ImageView imageView, final int reqWidth, final int reqHeight) {
         if (imageView == null) return;
         if (urlString == null || urlString.trim().isEmpty() || urlString.equalsIgnoreCase("null") || urlString.endsWith("/null") || urlString.endsWith("null")) {
@@ -224,7 +240,7 @@ public class NetworkUtils {
         // Check memory cache
         Bitmap cached = memoryCache.get(urlString);
         if (cached != null && !cached.isRecycled()) {
-            imageView.setImageBitmap(cached);
+            applyBitmapToImageView(imageView, cached);
             return;
         }
 
@@ -251,7 +267,7 @@ public class NetworkUtils {
                         public void run() {
                             ImageView iv = imageViewRef.get();
                             if (iv != null && urlString.equals(iv.getTag()) && !bm.isRecycled()) {
-                                iv.setImageBitmap(bm);
+                                applyBitmapToImageView(iv, bm);
                             }
                         }
                     });
@@ -279,7 +295,7 @@ public class NetworkUtils {
                             public void run() {
                                 ImageView iv = imageViewRef.get();
                                 if (iv != null && urlString.equals(iv.getTag()) && !bitmap.isRecycled()) {
-                                    iv.setImageBitmap(bitmap);
+                                    applyBitmapToImageView(iv, bitmap);
                                 }
                             }
                         });
