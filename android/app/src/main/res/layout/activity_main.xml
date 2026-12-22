@@ -1136,27 +1136,6 @@
         android:clipToPadding="false"
         android:background="@drawable/bg_sidebar_glass">
 
-        <!-- Gliding Left Gold Accent Bar (smoothly tracks focused/active tab) -->
-        <View
-            android:id="@+id/sidebarAccentBar"
-            android:layout_width="3.5dp"
-            android:layout_height="22dp"
-            android:layout_alignParentStart="true"
-            android:layout_alignParentTop="true"
-            android:layout_marginStart="-4dp"
-            android:background="@drawable/bg_sidebar_accent_bar"
-            android:alpha="0" />
-
-        <!-- Gliding Burnished Gold Focus Pill (physically slides between sidebar icons) -->
-        <View
-            android:id="@+id/sidebarFocusPill"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
-            android:layout_centerHorizontal="true"
-            android:layout_alignParentTop="true"
-            android:background="@drawable/bg_sidebar_focus_pill"
-            android:alpha="0" />
-
         <!-- Top Logo Removed (Mascot now displays as logged-in Account Avatar at bottom) -->
         <LinearLayout
             android:id="@+id/logoContainer"
