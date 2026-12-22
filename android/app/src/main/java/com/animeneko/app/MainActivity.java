@@ -1113,14 +1113,17 @@ public class MainActivity extends Activity {
                     if (!isSidebarView(v) && activeTab != null) {
                         lastFocusedContentByTab.put(activeTab, new java.lang.ref.WeakReference<>(v));
                     }
-                    // Infinite scroll trigger for Discover / Phim Viet when focusing near the last 2 rows
+                    // Infinite scroll trigger + offscreen row texture recycling for 2GB RAM TVs
                     if (seeAllLayout != null && seeAllLayout.getVisibility() == View.VISIBLE
-                            && seeAllResultContainer != null && !isLoadingMoreSeeAll
-                            && currentSeeAllPage < totalSeeAllPages) {
+                            && seeAllResultContainer != null) {
                         android.view.ViewParent rowParent = v.getParent();
                         if (rowParent instanceof View && rowParent.getParent() == seeAllResultContainer) {
                             int rowIdx = seeAllResultContainer.indexOfChild((View) rowParent);
-                            if (rowIdx >= seeAllResultContainer.getChildCount() - 2) {
+                            recycleOffscreenSeeAllRows(rowIdx);
+                            int maxRows = isLowRamDevice ? 36 : 60;
+                            if (!isLoadingMoreSeeAll && currentSeeAllPage < totalSeeAllPages
+                                    && seeAllResultContainer.getChildCount() < maxRows
+                                    && rowIdx >= seeAllResultContainer.getChildCount() - 2) {
                                 currentSeeAllPage++;
                                 loadSeeAllData(true);
                             }
@@ -2874,7 +2877,8 @@ public class MainActivity extends Activity {
                         }
                     }
                 });
-                bindLazyPoster(poster, thumbUrl, j < INITIAL_EAGER_GRID_POSTERS);
+                poster.setTag(R.id.movieTitle, thumbUrl);
+                bindLazyPoster(poster, thumbUrl, j < INITIAL_EAGER_GRID_POSTERS || append);
                 
                 if (isGroup) {
                     badge.setVisibility(View.VISIBLE);
@@ -3696,6 +3700,40 @@ public class MainActivity extends Activity {
 
     private boolean isLoadingMoreSeeAll = false;
     private int totalSeeAllPages = 1;
+
+    /**
+     * Releases ImageView bitmaps/GPU textures for rows far offscreen (> 3 rows away from focus)
+     * and re-binds them when scrolled back into view — keeps RAM flat on 2GB TVs during infinite scroll.
+     */
+    private void recycleOffscreenSeeAllRows(int focusedRowIdx) {
+        if (seeAllResultContainer == null) return;
+        int totalRows = seeAllResultContainer.getChildCount();
+        if (totalRows <= 7) return;
+        for (int r = 0; r < totalRows; r++) {
+            View rowView = seeAllResultContainer.getChildAt(r);
+            if (!(rowView instanceof ViewGroup)) continue;
+            ViewGroup rowGroup = (ViewGroup) rowView;
+            boolean inWindow = Math.abs(r - focusedRowIdx) <= 3;
+            for (int c = 0; c < rowGroup.getChildCount(); c++) {
+                View card = rowGroup.getChildAt(c);
+                ImageView iv = card != null ? card.findViewById(R.id.moviePoster) : null;
+                if (iv == null) continue;
+                Object savedUrlObj = iv.getTag(R.id.movieTitle);
+                String savedUrl = savedUrlObj instanceof String ? (String) savedUrlObj : null;
+                if (inWindow) {
+                    if (iv.getDrawable() == null && savedUrl != null && !savedUrl.isEmpty()) {
+                        NetworkUtils.loadImage(savedUrl, iv);
+                    }
+                } else {
+                    if (iv.getDrawable() != null) {
+                        iv.setTag(null);
+                        iv.setImageDrawable(null);
+                        iv.setBackgroundResource(R.drawable.movie_card_background);
+                    }
+                }
+            }
+        }
+    }
 
     private void loadSeeAllData() {
         loadSeeAllData(false);
