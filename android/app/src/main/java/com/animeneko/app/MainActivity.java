@@ -210,7 +210,15 @@ public class MainActivity extends Activity {
         applyAppFont(heroDesc, false);
         applyAppFont(btnHeroPlay, true);
         if (btnHeroPlay != null) {
-            btnHeroPlay.setTextColor(0xff0a0b10);
+            btnHeroPlay.setTextColor(0xff0e0c09);
+            btnHeroPlay.post(new Runnable() {
+                @Override
+                public void run() {
+                    if ("home".equals(activeTab) && btnHeroPlay.getVisibility() == View.VISIBLE) {
+                        btnHeroPlay.requestFocus();
+                    }
+                }
+            });
         }
         setupFocusScale(btnHeroPlay);
 
@@ -1316,13 +1324,19 @@ public class MainActivity extends Activity {
             }
 
             if (activeScrollView != null && activeScrollView.getChildCount() > 0) {
-                android.graphics.Rect vRect = new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight());
-                activeScrollView.offsetDescendantRectToMyCoords(v, vRect);
                 int currentY = activeScrollView.getScrollY();
-                int offset = (int) (96 * density);
-                int maxScrollY = Math.max(0, activeScrollView.getChildAt(0).getHeight() - activeScrollView.getHeight());
-                int targetY = Math.max(0, Math.min(vRect.top - offset, maxScrollY));
-                if (Math.abs(targetY - currentY) > (int) (20 * density)) {
+                int targetY;
+                if (activeScrollView == homeScrollView && (v == btnHeroPlay || v == btnNavSourceKKPhim
+                        || v == btnNavSourceOPhim || v == btnNavSourceVSMOV || v == btnNavSourceNguonC)) {
+                    targetY = 0;
+                } else {
+                    android.graphics.Rect vRect = new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight());
+                    activeScrollView.offsetDescendantRectToMyCoords(v, vRect);
+                    int offset = (int) (96 * density);
+                    int maxScrollY = Math.max(0, activeScrollView.getChildAt(0).getHeight() - activeScrollView.getHeight());
+                    targetY = Math.max(0, Math.min(vRect.top - offset, maxScrollY));
+                }
+                if (Math.abs(targetY - currentY) > (int) (12 * density) || (targetY == 0 && currentY > 0)) {
                     if (activeScrollView instanceof SmoothScrollView) {
                         ((SmoothScrollView) activeScrollView).smoothScrollToTargetY(targetY);
                     } else {
@@ -4075,7 +4089,8 @@ public class MainActivity extends Activity {
                             return true;
                         }
                     } else if (isOrInside(focused, row1Container)) {
-                        if (row2Container != null && row2Container.getVisibility() == View.VISIBLE && row2Container.getChildCount() > 0) {
+                        if (row2ScrollView != null && row2ScrollView.getVisibility() == View.VISIBLE
+                                && row2Container != null && row2Container.getChildCount() > 0) {
                             focusRow(row2Container, focused);
                             return true;
                         } else if (btnHeroPlay != null && btnHeroPlay.getVisibility() == View.VISIBLE) {
