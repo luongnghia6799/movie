@@ -960,14 +960,29 @@ public class MainActivity extends Activity {
                     boolean isAccountAvatar = (targetForPill == btnTabAccount && FirebaseSyncManager.isUserLoggedIn());
                     float targetScale = isAccountAvatar ? 1.16f : 1.06f;
 
-                    sidebarFocusPill.animate()
-                            .translationY(pillTargetY)
-                            .alpha(1f)
-                            .scaleX(targetScale)
-                            .scaleY(targetScale)
-                            .setDuration(210)
-                            .setInterpolator(FOCUS_INTERPOLATOR)
-                            .start();
+                    if (sidebarFocusPill.getAlpha() < 0.05f) {
+                        // Entering sidebar from content: position immediately on target icon & bloom in smoothly (no drop-in from top!)
+                        sidebarFocusPill.setTranslationY(pillTargetY);
+                        sidebarFocusPill.setScaleX(0.84f);
+                        sidebarFocusPill.setScaleY(0.84f);
+                        sidebarFocusPill.animate()
+                                .alpha(1f)
+                                .scaleX(targetScale)
+                                .scaleY(targetScale)
+                                .setDuration(170)
+                                .setInterpolator(FOCUS_INTERPOLATOR)
+                                .start();
+                    } else {
+                        // Moving up/down inside sidebar: glide smoothly between icons
+                        sidebarFocusPill.animate()
+                                .translationY(pillTargetY)
+                                .alpha(1f)
+                                .scaleX(targetScale)
+                                .scaleY(targetScale)
+                                .setDuration(210)
+                                .setInterpolator(FOCUS_INTERPOLATOR)
+                                .start();
+                    }
                 } else {
                     sidebarFocusPill.animate()
                             .alpha(0f)
