@@ -3561,7 +3561,8 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundResource(R.drawable.bg_luxury_dialog);
         int pad = (int) (26 * density);
-        root.setPadding(pad, pad, pad, pad);
+        root.setPadding(pad, pad, pad, (int) (18 * density));
+        root.setMinimumWidth((int) (460 * density));
         root.setClipChildren(false);
         root.setClipToPadding(false);
 
@@ -3585,7 +3586,7 @@ public class MainActivity extends Activity {
             dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         }
 
-        // Clean 3-column grid of sleek borderless Luxury pills
+        // Clean symmetrical 3-column grid of sleek borderless Luxury pills
         int cols = 3;
         View initialFocus = null;
         for (int i = 0; i < options.length; i += cols) {
@@ -3594,11 +3595,12 @@ public class MainActivity extends Activity {
             row.setClipChildren(false);
             row.setClipToPadding(false);
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
-                    (int) (420 * density), ViewGroup.LayoutParams.WRAP_CONTENT);
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rowLp.bottomMargin = (int) (10 * density);
             row.setLayoutParams(rowLp);
 
-            for (int j = i; j < i + cols && j < options.length; j++) {
+            int rowItems = Math.min(cols, options.length - i);
+            for (int j = i; j < i + rowItems; j++) {
                 final String optLabel = options[j][0];
                 final String optVal = options[j][1];
                 final boolean selected = optVal.equals(currentVal);
@@ -3615,7 +3617,7 @@ public class MainActivity extends Activity {
                 chip.setTextColor(selected ? 0xffe8c77b : 0xfff4efe6);
 
                 LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(0, (int) (40 * density), 1f);
-                if (j < i + cols - 1) chipLp.rightMargin = (int) (10 * density);
+                if (j - i < cols - 1) chipLp.rightMargin = (int) (10 * density);
                 chip.setLayoutParams(chipLp);
 
                 chip.setOnFocusChangeListener(new View.OnFocusChangeListener() {
@@ -3644,6 +3646,15 @@ public class MainActivity extends Activity {
                     initialFocus = chip;
                 }
                 row.addView(chip);
+            }
+            // Pad missing columns on the last row so all pills keep identical widths
+            for (int s = rowItems; s < cols; s++) {
+                View spacer = new View(this);
+                LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(0, (int) (40 * density), 1f);
+                if (s < cols - 1) spLp.rightMargin = (int) (10 * density);
+                spacer.setLayoutParams(spLp);
+                spacer.setVisibility(View.INVISIBLE);
+                row.addView(spacer);
             }
             root.addView(row);
         }

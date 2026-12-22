@@ -61,6 +61,7 @@ public class DetailActivity extends Activity {
     private int currentEpisodeRenderGen = 0;
     private int currentRenderedStartEp = 1;
     private int currentRenderedEndEp = 0;
+    private int pendingEpisodeFocusSlot = -1; // 0 = first card of new page, -2 = last card of new page
     private final java.util.HashMap<Integer, ImageView> episodeThumbViews = new java.util.HashMap<>();
     private final java.util.HashMap<Integer, TextView> episodeSubtitleViews = new java.util.HashMap<>();
 
@@ -2537,13 +2538,32 @@ public class DetailActivity extends Activity {
                     }
                 });
 
+                final boolean isFirstInPage = (i == startItem);
+                final boolean isLastInPage = (i == endItem - 1);
+                final int finalPageIndex = pageIndex;
+                final int finalTotalPages = totalPages;
                 focusTarget.setOnKeyListener(new View.OnKeyListener() {
                     @Override
                     public boolean onKey(View v, int keyCode, KeyEvent event) {
-                        if (event.getAction() == KeyEvent.ACTION_DOWN &&
-                            (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)) {
-                            playEpisodeDirectly(embedsList, namesList, position);
-                            return true;
+                        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                            if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+                                playEpisodeDirectly(embedsList, namesList, position);
+                                return true;
+                            }
+                            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && isLastInPage) {
+                                if (finalPageIndex + 1 < finalTotalPages) {
+                                    pendingEpisodeFocusSlot = 0;
+                                    renderEpisodes(selectedServerIndex, finalPageIndex + 1);
+                                }
+                                return true;
+                            }
+                            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && isFirstInPage) {
+                                if (finalPageIndex > 0) {
+                                    pendingEpisodeFocusSlot = -2;
+                                    renderEpisodes(selectedServerIndex, finalPageIndex - 1);
+                                }
+                                return true;
+                            }
                         }
                         return false;
                     }
@@ -2556,6 +2576,22 @@ public class DetailActivity extends Activity {
                 cardParams.setMargins(0, 0, (int) (14 * density), 0);
                 card.setLayoutParams(cardParams);
                 epHorizontalRow.addView(card);
+            }
+
+            // Seamlessly place focus on the first or last episode when auto-paging via DPAD Left/Right
+            if (pendingEpisodeFocusSlot != -1 && epHorizontalRow.getChildCount() > 0) {
+                final int slotToFocus = (pendingEpisodeFocusSlot == -2) ? (epHorizontalRow.getChildCount() - 1) : 0;
+                pendingEpisodeFocusSlot = -1;
+                final View targetCard = epHorizontalRow.getChildAt(slotToFocus);
+                if (targetCard != null) {
+                    epHScroll.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            targetCard.requestFocus();
+                            scrollHorizontalToView(epHScroll, targetCard);
+                        }
+                    });
+                }
             }
 
             // Trigger TMDb preview thumbnails & titles for the currently displayed page
