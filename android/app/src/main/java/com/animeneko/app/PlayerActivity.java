@@ -2001,18 +2001,22 @@ public class PlayerActivity extends Activity {
 
         if (playerView != null) {
             playerView.hideController();
+            // Block ExoPlayer & hidden Play/Pause buttons from stealing focus while browsing episodes
+            playerView.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            playerView.setFocusable(false);
         }
 
-        buildEpisodeShelfItems();
-
+        // Make shelf VISIBLE before building & requesting focus so focus never drops on frame 0
         playerEpisodeShelf.setVisibility(View.VISIBLE);
         playerEpisodeShelf.setAlpha(0f);
         playerEpisodeShelf.setTranslationY(180f);
+        buildEpisodeShelfItems();
+
         playerEpisodeShelf.animate()
             .alpha(1f)
             .translationY(0f)
-            .setDuration(220)
-            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f))
+            .setDuration(200)
+            .setInterpolator(new android.view.animation.PathInterpolator(0.16f, 1.0f, 0.3f, 1.0f))
             .start();
 
         if (playerTmdbPlan != null) {
@@ -2023,10 +2027,14 @@ public class PlayerActivity extends Activity {
     private void hideEpisodeShelf() {
         if (!isEpisodeShelfVisible || playerEpisodeShelf == null) return;
         isEpisodeShelfVisible = false;
+        if (playerView != null) {
+            playerView.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            playerView.setFocusable(true);
+        }
         playerEpisodeShelf.animate()
             .alpha(0f)
             .translationY(180f)
-            .setDuration(180)
+            .setDuration(170)
             .withEndAction(new Runnable() {
                 @Override
                 public void run() {
@@ -2322,10 +2330,34 @@ public class PlayerActivity extends Activity {
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             int keyCode = event.getKeyCode();
 
-            // Handle YouTube-style bottom episode shelf navigation first
+            // Handle YouTube-style bottom episode shelf navigation with strict focus lock
             if (isEpisodeShelfVisible) {
                 if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_UP) {
                     hideEpisodeShelf();
+                    return true;
+                }
+                if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    return true;
+                }
+                if ((keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+                        && playerEpisodeShelfContainer != null && playerEpisodeShelfContainer.getChildCount() > 0) {
+                    int count = playerEpisodeShelfContainer.getChildCount();
+                    int focusedIdx = -1;
+                    View cur = getCurrentFocus();
+                    for (int i = 0; i < count; i++) {
+                        View child = playerEpisodeShelfContainer.getChildAt(i);
+                        if (child == cur || (cur != null && cur.getParent() == child)) {
+                            focusedIdx = i;
+                            break;
+                        }
+                    }
+                    if (focusedIdx < 0) {
+                        focusedIdx = Math.max(0, Math.min(count - 1, currentIndex - shelfWindowStart));
+                    } else {
+                        focusedIdx += (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) ? 1 : -1;
+                        focusedIdx = Math.max(0, Math.min(count - 1, focusedIdx));
+                    }
+                    playerEpisodeShelfContainer.getChildAt(focusedIdx).requestFocus();
                     return true;
                 }
                 return super.dispatchKeyEvent(event);
@@ -2345,10 +2377,13 @@ public class PlayerActivity extends Activity {
 
                 boolean isSeekingOnly = isControllerVisible && (centerControls != null && centerControls.getVisibility() != View.VISIBLE);
 
-                // If controller is visible and user presses DOWN from timeline, open YouTube-style episode shelf
+                // If controller is visible and user presses DOWN from timeline or center controls, open episode shelf immediately
                 if (isControllerVisible && !isSeekingOnly && keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
                     View focused = getCurrentFocus();
-                    if (focused != null && focused.getId() == R.id.exo_progress && names != null && names.size() > 1) {
+                    int fid = focused != null ? focused.getId() : View.NO_ID;
+                    if ((fid == R.id.exo_progress || fid == R.id.exo_play || fid == R.id.exo_pause
+                            || fid == R.id.exo_rew || fid == R.id.exo_ffwd || fid == R.id.btn_next_ep)
+                            && names != null && names.size() > 1) {
                         showEpisodeShelf();
                         return true;
                     }
