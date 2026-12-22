@@ -3688,7 +3688,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override
     private final java.util.HashMap<String, java.lang.ref.WeakReference<View>> lastFocusedContentByTab = new java.util.HashMap<>();
 
     private boolean isSidebarView(View v) {
@@ -3696,6 +3695,7 @@ public class MainActivity extends Activity {
                 || v == btnTabFavorites || v == btnTabHistory || v == btnTabSearch || v == btnTabAccount);
     }
 
+    @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT) {
             View focused = getCurrentFocus();
