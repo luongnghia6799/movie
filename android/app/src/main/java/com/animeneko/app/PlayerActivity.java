@@ -2380,10 +2380,22 @@ public class PlayerActivity extends Activity {
                 // If controller is visible and user presses DOWN from timeline or center controls, open episode shelf immediately
                 if (isControllerVisible && !isSeekingOnly && keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
                     View focused = getCurrentFocus();
-                    int fid = focused != null ? focused.getId() : View.NO_ID;
-                    if ((fid == R.id.exo_progress || fid == R.id.exo_play || fid == R.id.exo_pause
-                            || fid == R.id.exo_rew || fid == R.id.exo_ffwd || fid == R.id.btn_next_ep)
-                            && names != null && names.size() > 1) {
+                    boolean inCenterOrTimeline = false;
+                    if (focused != null) {
+                        if (focused.getId() == R.id.exo_progress) {
+                            inCenterOrTimeline = true;
+                        } else if (centerControls != null) {
+                            android.view.ViewParent p = focused.getParent();
+                            while (p != null) {
+                                if (p == centerControls) {
+                                    inCenterOrTimeline = true;
+                                    break;
+                                }
+                                p = p.getParent();
+                            }
+                        }
+                    }
+                    if (inCenterOrTimeline && names != null && names.size() > 1) {
                         showEpisodeShelf();
                         return true;
                     }

@@ -224,7 +224,8 @@ public class NetworkUtils {
                 try {
                     byte[] imageBytes = downloadBytesCapped(urlString, MAX_IMAGE_BYTES);
                     if (imageBytes == null || imageBytes.length == 0) return;
-                    Bitmap src = decodeSampledBitmapFromByteArray(imageBytes, 640, 360);
+                    // Decode at crisp 1280x720 HD so the top-right Hero Spotlight is razor-sharp on 1080p/4K TVs
+                    Bitmap src = decodeSampledBitmapFromByteArray(imageBytes, 1280, 720);
                     if (src == null || src.isRecycled()) return;
 
                     int w = src.getWidth();
