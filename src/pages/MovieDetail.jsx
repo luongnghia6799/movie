@@ -96,6 +96,35 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
   const longPressTriggeredRef = useRef(false);
   const previewReqIdRef = useRef(0);
   const epCardsRowRef = useRef(null);
+  const activeEpCardRef = useRef(null);
+
+  // Auto-scroll horizontal episode cards row to the currently playing episode (horizontal only, no vertical page jump)
+  useEffect(() => {
+    if (episodeViewMode !== 'cards' || activeEpisodeIdx === -1) return;
+    let rafId1 = 0;
+    let rafId2 = 0;
+    rafId1 = requestAnimationFrame(() => {
+      rafId2 = requestAnimationFrame(() => {
+        const container = epCardsRowRef.current;
+        const activeEl = activeEpCardRef.current;
+        if (!container || !activeEl) return;
+        const containerRect = container.getBoundingClientRect();
+        const elRect = activeEl.getBoundingClientRect();
+        const nextScrollLeft =
+          container.scrollLeft +
+          (elRect.left - containerRect.left) -
+          (container.clientWidth - elRect.width) / 2;
+        container.scrollTo({
+          left: Math.max(0, nextScrollLeft),
+          behavior: 'smooth'
+        });
+      });
+    });
+    return () => {
+      cancelAnimationFrame(rafId1);
+      cancelAnimationFrame(rafId2);
+    };
+  }, [activeEpisodeIdx, activeGroupTab, episodeViewMode, details]);
 
   const handleScrollEpisodeCards = (direction) => {
     if (!epCardsRowRef.current) return;
@@ -954,6 +983,7 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
                           return (
                             <button
                               key={originalIdx}
+                              ref={isCurrent ? activeEpCardRef : null}
                               type="button"
                               className={`episode-preview-card ${isCurrent ? 'active' : ''}`}
                               onClick={() => handlePlayEpisode(activeServerIdx, originalIdx)}
