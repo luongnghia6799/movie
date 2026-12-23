@@ -154,6 +154,8 @@ const CustomPlayer = ({
   const [isSpeedBoosting, setIsSpeedBoosting] = useState(false);
   const [brightness, setBrightness] = useState(1); // 0.4 -> 1.0 (unmounts dimmer at 1.0)
   const [gestureHudVisible, setGestureHudVisible] = useState(false);
+  const dimmerRef = useRef(null);
+  const latestBrightnessRef = useRef(1);
   const gestureHudTextRef = useRef(null);
   const gestureHudSubRef = useRef(null);
 
@@ -670,7 +672,12 @@ const CustomPlayer = ({
     } else if (g.mode === 'brightness') {
       const deltaB = -dy / Math.max(rect.height * 0.75, 160);
       const nextB = Math.max(0.38, Math.min(1, g.startBrightness + deltaB));
-      setBrightness(nextB);
+      latestBrightnessRef.current = nextB;
+      if (dimmerRef.current) {
+        dimmerRef.current.style.opacity = String(Math.min(0.65, 1 - nextB));
+      } else if (nextB < 0.99) {
+        setBrightness(nextB);
+      }
       if (gestureHudTextRef.current) {
         gestureHudTextRef.current.textContent = `Độ sáng ${Math.round(nextB * 100)}%`;
       }
@@ -693,6 +700,8 @@ const CustomPlayer = ({
       } else if (g.mode === 'volume' && videoRef.current) {
         setVolume(videoRef.current.volume);
         setIsMuted(videoRef.current.muted);
+      } else if (g.mode === 'brightness') {
+        setBrightness(latestBrightnessRef.current);
       }
       g.mode = null;
       setGestureHudVisible(false);
@@ -967,6 +976,7 @@ const CustomPlayer = ({
       {/* Optional night-time brightness dimmer (UNMOUNTED when brightness === 1 -> 0 GPU cost) */}
       {brightness < 0.99 && (
         <div
+          ref={dimmerRef}
           className="luxury-brightness-dimmer"
           style={{ opacity: Math.min(0.65, 1 - brightness) }}
         />

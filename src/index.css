@@ -4353,7 +4353,7 @@ body.is-watching-video::before {
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9), 0 0 20px rgba(0, 0, 0, 0.7);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.88);
 }
 
 .luxury-dtap-pill {
@@ -4370,7 +4370,7 @@ body.is-watching-video::before {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.92), 0 0 24px rgba(0, 0, 0, 0.75);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
 }
 
 .luxury-dtap-pill.left {
@@ -4396,7 +4396,7 @@ body.is-watching-video::before {
   align-items: center;
   gap: 0.15rem;
   min-width: 132px;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.92), 0 0 24px rgba(0, 0, 0, 0.75);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
 }
 
 .luxury-gesture-hud-main {
@@ -5732,6 +5732,13 @@ body.is-watching-video::before {
   .history-card-remove-btn {
     opacity: 1;
     background: rgba(11, 10, 9, 0.88);
+  }
+
+  /* Avoid rounded-rect stencil mask & box-shadow on <video> container on iPad/iOS for Direct Scanout */
+  .player-container,
+  .detail-video-player-container {
+    border-radius: 0 !important;
+    box-shadow: none !important;
   }
 
   /* Avoid expensive full-bleed GPU blur filter on detail hero background */
