@@ -149,6 +149,33 @@ const CustomPlayer = ({
   const skipFetchedForSrcRef = useRef('');
   const noticeTimerRef = useRef(null);
 
+  // Zero-heat Quick Gestures state & refs (no setState during drag!)
+  const [doubleTapFeedback, setDoubleTapFeedback] = useState(null); // { side: 'left'|'right', seconds: number }
+  const [isSpeedBoosting, setIsSpeedBoosting] = useState(false);
+  const [brightness, setBrightness] = useState(1); // 0.4 -> 1.0 (unmounts dimmer at 1.0)
+  const [gestureHudVisible, setGestureHudVisible] = useState(false);
+  const gestureHudTextRef = useRef(null);
+  const gestureHudSubRef = useRef(null);
+
+  const tapTimerRef = useRef(null);
+  const lastTapRef = useRef({ time: 0, side: null });
+  const doubleTapAccRef = useRef({ side: null, seconds: 0 });
+  const doubleTapClearRef = useRef(null);
+  const holdBoostTimerRef = useRef(null);
+  const prevRateBeforeBoostRef = useRef(1);
+  const isBoostingRef = useRef(false);
+  const touchGestureRef = useRef({
+    active: false,
+    mode: null, // 'seek' | 'volume' | 'brightness'
+    startX: 0,
+    startY: 0,
+    startTime: 0,
+    startVolume: 1,
+    startBrightness: 1,
+    targetSeekTime: null,
+    moved: false
+  });
+
   useEffect(() => {
     showControlsRef.current = showControls;
   }, [showControls]);
@@ -243,6 +270,9 @@ const CustomPlayer = ({
     return () => {
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
       if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+      if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+      if (doubleTapClearRef.current) clearTimeout(doubleTapClearRef.current);
+      if (holdBoostTimerRef.current) clearTimeout(holdBoostTimerRef.current);
     };
   }, []);
 
@@ -517,6 +547,225 @@ const CustomPlayer = ({
     }
   };
 
+  // =========================================================================
+  // ZERO-HEAT QUICK GESTURES (Double-Tap ±10s, Hold 2x, Swipe Seek/Vol/Bright)
+  // =========================================================================
+  const startHoldBoost = () => {
+    if (holdBoostTimerRef.current) clearTimeout(holdBoostTimerRef.current);
+    holdBoostTimerRef.current = setTimeout(() => {
+      const video = videoRef.current;
+      if (!video || video.paused || touchGestureRef.current.moved) return;
+      prevRateBeforeBoostRef.current = video.playbackRate || 1;
+      video.playbackRate = 2;
+      isBoostingRef.current = true;
+      setIsSpeedBoosting(true);
+    }, 320);
+  };
+
+  const endHoldBoost = () => {
+    if (holdBoostTimerRef.current) {
+      clearTimeout(holdBoostTimerRef.current);
+      holdBoostTimerRef.current = null;
+    }
+    if (isBoostingRef.current) {
+      const video = videoRef.current;
+      if (video) video.playbackRate = prevRateBeforeBoostRef.current || playbackRate || 1;
+      isBoostingRef.current = false;
+      setIsSpeedBoosting(false);
+      return true;
+    }
+    return false;
+  };
+
+  const triggerDoubleTapSeek = (side) => {
+    const delta = side === 'left' ? -10 : 10;
+    const video = videoRef.current;
+    if (!video) return;
+    const dur = video.duration || 0;
+    video.currentTime = Math.max(0, Math.min(dur || Infinity, video.currentTime + delta));
+    syncProgressDOM();
+
+    if (doubleTapAccRef.current.side === side) {
+      doubleTapAccRef.current.seconds += 10;
+    } else {
+      doubleTapAccRef.current = { side, seconds: 10 };
+    }
+    setDoubleTapFeedback({ side, seconds: doubleTapAccRef.current.seconds });
+
+    if (doubleTapClearRef.current) clearTimeout(doubleTapClearRef.current);
+    doubleTapClearRef.current = setTimeout(() => {
+      doubleTapAccRef.current = { side: null, seconds: 0 };
+      setDoubleTapFeedback(null);
+    }, 650);
+  };
+
+  const handleSurfaceTouchStart = (e) => {
+    if (e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const video = videoRef.current;
+    touchGestureRef.current = {
+      active: true,
+      mode: null,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startTime: video?.currentTime || 0,
+      startVolume: video ? video.volume : volume,
+      startBrightness: brightness,
+      targetSeekTime: null,
+      moved: false
+    };
+    startHoldBoost();
+  };
+
+  const handleSurfaceTouchMove = (e) => {
+    const g = touchGestureRef.current;
+    if (!g.active || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - g.startX;
+    const dy = touch.clientY - g.startY;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+
+    if (!g.mode && (absX > 16 || absY > 16)) {
+      g.moved = true;
+      endHoldBoost();
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (absX > absY) {
+        g.mode = 'seek';
+      } else {
+        const isLeftHalf = g.startX - rect.left < rect.width * 0.5;
+        g.mode = isLeftHalf ? 'brightness' : 'volume';
+      }
+      setGestureHudVisible(true);
+    }
+
+    if (!g.mode) return;
+    e.preventDefault();
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const video = videoRef.current;
+
+    if (g.mode === 'seek' && video && video.duration) {
+      const deltaSec = Math.round((dx / Math.max(rect.width, 280)) * 90);
+      const nextTime = Math.max(0, Math.min(video.duration, g.startTime + deltaSec));
+      g.targetSeekTime = nextTime;
+      if (gestureHudTextRef.current) {
+        gestureHudTextRef.current.textContent = formatPlayerTime(nextTime);
+      }
+      if (gestureHudSubRef.current) {
+        gestureHudSubRef.current.textContent = `${deltaSec >= 0 ? '+' : ''}${deltaSec}s`;
+      }
+    } else if (g.mode === 'volume' && video) {
+      const deltaVol = -dy / Math.max(rect.height * 0.75, 160);
+      const nextVol = Math.max(0, Math.min(1, g.startVolume + deltaVol));
+      video.volume = nextVol;
+      video.muted = nextVol === 0;
+      if (gestureHudTextRef.current) {
+        gestureHudTextRef.current.textContent = `Âm lượng ${Math.round(nextVol * 100)}%`;
+      }
+      if (gestureHudSubRef.current) {
+        gestureHudSubRef.current.textContent = '';
+      }
+    } else if (g.mode === 'brightness') {
+      const deltaB = -dy / Math.max(rect.height * 0.75, 160);
+      const nextB = Math.max(0.38, Math.min(1, g.startBrightness + deltaB));
+      setBrightness(nextB);
+      if (gestureHudTextRef.current) {
+        gestureHudTextRef.current.textContent = `Độ sáng ${Math.round(nextB * 100)}%`;
+      }
+      if (gestureHudSubRef.current) {
+        gestureHudSubRef.current.textContent = '';
+      }
+    }
+  };
+
+  const handleSurfaceTouchEnd = (e) => {
+    const wasBoosting = endHoldBoost();
+    const g = touchGestureRef.current;
+    g.active = false;
+
+    if (g.mode) {
+      if (g.mode === 'seek' && g.targetSeekTime !== null && videoRef.current) {
+        videoRef.current.currentTime = g.targetSeekTime;
+        syncProgressDOM();
+      } else if (g.mode === 'volume' && videoRef.current) {
+        setVolume(videoRef.current.volume);
+        setIsMuted(videoRef.current.muted);
+      }
+      g.mode = null;
+      setGestureHudVisible(false);
+      return;
+    }
+
+    if (wasBoosting) return;
+
+    // Handle single vs double-tap on touch
+    const changed = e.changedTouches?.[0];
+    if (!changed) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = (changed.clientX - rect.left) / rect.width;
+    const side = relX < 0.34 ? 'left' : relX > 0.66 ? 'right' : 'center';
+    const now = Date.now();
+
+    if (side !== 'center' && lastTapRef.current.side === side && now - lastTapRef.current.time < 280) {
+      if (tapTimerRef.current) {
+        clearTimeout(tapTimerRef.current);
+        tapTimerRef.current = null;
+      }
+      lastTapRef.current = { time: now, side };
+      triggerDoubleTapSeek(side);
+      return;
+    }
+
+    lastTapRef.current = { time: now, side };
+    if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+    tapTimerRef.current = setTimeout(() => {
+      if (isSettingsOpenRef.current || isEpisodesOpenRef.current) {
+        setIsSettingsOpen(false);
+        setIsEpisodesOpen(false);
+      } else if (!showControlsRef.current) {
+        wakeControls();
+      } else {
+        setShowControls(false);
+      }
+    }, 240);
+  };
+
+  const handleSurfaceMouseDown = (e) => {
+    if (e.button !== 0) return;
+    startHoldBoost();
+  };
+
+  const handleSurfaceMouseUp = () => {
+    endHoldBoost();
+  };
+
+  const handleSurfaceClick = (e) => {
+    if (isBoostingRef.current) return;
+    if (isSettingsOpen || isEpisodesOpen) {
+      setIsSettingsOpen(false);
+      setIsEpisodesOpen(false);
+      return;
+    }
+    if (!showControls) {
+      wakeControls();
+    } else {
+      togglePlay();
+    }
+  };
+
+  const handleSurfaceDoubleClick = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / rect.width;
+    if (relX < 0.3) {
+      triggerDoubleTapSeek('left');
+    } else if (relX > 0.7) {
+      triggerDoubleTapSeek('right');
+    } else {
+      toggleFullscreen();
+    }
+  };
+
   const handleVideoEnded = () => {
     localStorage.removeItem(storageKey);
     setIsPlaying(false);
@@ -705,23 +954,57 @@ const CustomPlayer = ({
         poster={poster}
       />
 
-      {/* Transparent tap target to wake controls or play/pause */}
+      {/* Optional night-time brightness dimmer (UNMOUNTED when brightness === 1 -> 0 GPU cost) */}
+      {brightness < 0.99 && (
+        <div
+          className="luxury-brightness-dimmer"
+          style={{ opacity: Math.min(0.65, 1 - brightness) }}
+        />
+      )}
+
+      {/* Transparent gesture & tap surface (double-tap ±10s, hold 2x, swipe seek/vol/bright) */}
       <div
         className="luxury-tap-surface"
-        onClick={() => {
-          if (isSettingsOpen || isEpisodesOpen) {
-            setIsSettingsOpen(false);
-            setIsEpisodesOpen(false);
-            return;
-          }
-          if (!showControls) {
-            wakeControls();
-          } else {
-            togglePlay();
-          }
+        onTouchStart={handleSurfaceTouchStart}
+        onTouchMove={handleSurfaceTouchMove}
+        onTouchEnd={handleSurfaceTouchEnd}
+        onTouchCancel={() => {
+          endHoldBoost();
+          touchGestureRef.current.active = false;
+          touchGestureRef.current.mode = null;
+          setGestureHudVisible(false);
         }}
-        onDoubleClick={toggleFullscreen}
+        onMouseDown={handleSurfaceMouseDown}
+        onMouseUp={handleSurfaceMouseUp}
+        onMouseLeave={handleSurfaceMouseUp}
+        onClick={handleSurfaceClick}
+        onDoubleClick={handleSurfaceDoubleClick}
       />
+
+      {/* Hold-to-2x Speed Boost Pill */}
+      {isSpeedBoosting && (
+        <div className="luxury-boost-pill" role="status">
+          <SkipForward size={13} />
+          <span>2x Tốc độ</span>
+        </div>
+      )}
+
+      {/* Double-Tap ±10s Feedback Pill */}
+      {doubleTapFeedback && (
+        <div className={`luxury-dtap-pill ${doubleTapFeedback.side}`}>
+          {doubleTapFeedback.side === 'left'
+            ? `« -${doubleTapFeedback.seconds}s`
+            : `+${doubleTapFeedback.seconds}s »`}
+        </div>
+      )}
+
+      {/* Ref-driven Swipe HUD (Seek / Volume / Brightness — zero re-renders during drag!) */}
+      {gestureHudVisible && (
+        <div className="luxury-gesture-hud">
+          <span ref={gestureHudTextRef} className="luxury-gesture-hud-main" />
+          <span ref={gestureHudSubRef} className="luxury-gesture-hud-sub" />
+        </div>
+      )}
 
       {/* Buffering spinner */}
       {isBuffering && (
