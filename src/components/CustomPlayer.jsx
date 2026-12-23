@@ -17,9 +17,12 @@ import {
   X,
   Check,
   Loader2,
-  ChevronRight
+  ChevronLeft,
+  ChevronRight,
+  Image as ImageIcon,
+  Hash
 } from 'lucide-react';
-import { fetchSkipTimes } from '../services/api';
+import { fetchSkipTimes, fetchShowEpisodesMap } from '../services/api';
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
 
@@ -41,6 +44,8 @@ const CustomPlayer = ({
   onNextEpisode,
   movieTitle,
   originTitle,
+  movieYear,
+  isAnime = false,
   currentEpisodeName,
   episodes = [],
   activeEpisodeIdx = -1,
@@ -73,6 +78,57 @@ const CustomPlayer = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isEpisodesOpen, setIsEpisodesOpen] = useState(false);
+  const [shelfMode, setShelfMode] = useState(
+    () => localStorage.getItem('player_ep_shelf_mode') || 'thumbnails'
+  );
+  const [shelfEpisodesMap, setShelfEpisodesMap] = useState({});
+  const shelfTrackRef = useRef(null);
+  const activeShelfItemRef = useRef(null);
+
+  const handleChangeShelfMode = (mode) => {
+    setShelfMode(mode);
+    localStorage.setItem('player_ep_shelf_mode', mode);
+  };
+
+  const scrollShelf = (dir) => {
+    if (!shelfTrackRef.current) return;
+    const { scrollLeft, clientWidth } = shelfTrackRef.current;
+    const delta = Math.max(clientWidth * 0.75, 260);
+    shelfTrackRef.current.scrollTo({
+      left: dir === 'left' ? scrollLeft - delta : scrollLeft + delta,
+      behavior: 'smooth'
+    });
+  };
+
+  // Load cached TVMaze thumbnails only when shelf is opened in thumbnails mode
+  useEffect(() => {
+    if (!isEpisodesOpen || shelfMode !== 'thumbnails' || !movieTitle) return;
+    let active = true;
+    fetchShowEpisodesMap({
+      title: movieTitle,
+      originTitle,
+      year: movieYear,
+      isAnime
+    }).then((map) => {
+      if (active && map) setShelfEpisodesMap(map);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isEpisodesOpen, shelfMode, movieTitle, originTitle, movieYear, isAnime]);
+
+  // Auto-center active episode in horizontal shelf when opened
+  useEffect(() => {
+    if (isEpisodesOpen && activeShelfItemRef.current) {
+      requestAnimationFrame(() => {
+        activeShelfItemRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          inline: 'center',
+          block: 'nearest'
+        });
+      });
+    }
+  }, [isEpisodesOpen, shelfMode, activeEpisodeIdx]);
 
   // Skip Intro / Recap / Outro states
   const [skipTimes, setSkipTimes] = useState({ op: null, recap: null, ed: null, source: null });
@@ -907,36 +963,131 @@ const CustomPlayer = ({
         </>
       )}
 
-      {/* Quick Episodes Drawer (only mounted when open!) */}
+      {/* Horizontal Episode Shelf (only mounted when open! Default: Thumbnails) */}
       {isEpisodesOpen && episodes.length > 1 && (
         <div
-          className="luxury-episodes-drawer"
+          className="luxury-ep-shelf"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="luxury-drawer-head">
-            <span>Chọn tập nhanh</span>
-            <button
-              type="button"
-              className="luxury-ctrl-btn"
-              onClick={() => setIsEpisodesOpen(false)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <div className="luxury-drawer-grid">
-            {episodes.map((ep, idx) => (
+          <div className="luxury-shelf-head">
+            <div className="luxury-shelf-title-wrap">
+              <span className="luxury-shelf-title">Chọn tập nhanh</span>
+              <span className="luxury-shelf-count">{episodes.length} tập</span>
+            </div>
+
+            <div className="luxury-shelf-actions">
+              <div className="luxury-shelf-mode-seg" role="group" aria-label="Kiểu hiển thị tập">
+                <button
+                  type="button"
+                  className={`luxury-shelf-mode-btn ${shelfMode === 'thumbnails' ? 'active' : ''}`}
+                  onClick={() => handleChangeShelfMode('thumbnails')}
+                  title="Hiện ảnh thumbnail từng tập"
+                >
+                  <ImageIcon size={13} />
+                  <span>Thumbnails</span>
+                </button>
+                <button
+                  type="button"
+                  className={`luxury-shelf-mode-btn ${shelfMode === 'compact' ? 'active' : ''}`}
+                  onClick={() => handleChangeShelfMode('compact')}
+                  title="Chỉ hiện số tập"
+                >
+                  <Hash size={13} />
+                  <span>Chỉ tập</span>
+                </button>
+              </div>
+
               <button
-                key={idx}
                 type="button"
-                className={`luxury-drawer-ep ${idx === activeEpisodeIdx ? 'active' : ''}`}
-                onClick={() => {
-                  onSelectEpisode?.(idx);
-                  setIsEpisodesOpen(false);
-                }}
+                className="luxury-ctrl-btn desktop-ctrl"
+                onClick={() => scrollShelf('left')}
+                aria-label="Cuộn trái"
               >
-                {ep.name}
+                <ChevronLeft size={16} />
               </button>
-            ))}
+              <button
+                type="button"
+                className="luxury-ctrl-btn desktop-ctrl"
+                onClick={() => scrollShelf('right')}
+                aria-label="Cuộn phải"
+              >
+                <ChevronRight size={16} />
+              </button>
+              <button
+                type="button"
+                className="luxury-ctrl-btn"
+                onClick={() => setIsEpisodesOpen(false)}
+                aria-label="Đóng"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+
+          <div
+            ref={shelfTrackRef}
+            className={`luxury-shelf-track ${shelfMode === 'thumbnails' ? 'mode-thumbnails' : 'mode-compact'}`}
+          >
+            {episodes.map((ep, idx) => {
+              const isCurrent = idx === activeEpisodeIdx;
+              const epLabel = ep.name.toLowerCase().includes('tập') ? ep.name : `Tập ${ep.name}`;
+
+              if (shelfMode === 'compact') {
+                return (
+                  <button
+                    key={idx}
+                    ref={isCurrent ? activeShelfItemRef : null}
+                    type="button"
+                    className={`luxury-shelf-pill ${isCurrent ? 'active' : ''}`}
+                    onClick={() => {
+                      onSelectEpisode?.(idx);
+                      setIsEpisodesOpen(false);
+                    }}
+                  >
+                    {epLabel}
+                  </button>
+                );
+              }
+
+              const numMatch = ep.name.match(/\d+/);
+              const epNum = numMatch ? parseInt(numMatch[0], 10) : idx + 1;
+              const meta = shelfEpisodesMap[epNum];
+              const thumbSrc = meta?.image || poster || '';
+
+              return (
+                <button
+                  key={idx}
+                  ref={isCurrent ? activeShelfItemRef : null}
+                  type="button"
+                  className={`luxury-shelf-card ${isCurrent ? 'active' : ''}`}
+                  onClick={() => {
+                    onSelectEpisode?.(idx);
+                    setIsEpisodesOpen(false);
+                  }}
+                >
+                  <div className="luxury-shelf-thumb-wrap">
+                    {thumbSrc && (
+                      <img
+                        src={thumbSrc}
+                        alt={epLabel}
+                        loading="lazy"
+                        decoding="async"
+                        className="luxury-shelf-thumb"
+                        onError={(e) => {
+                          if (poster && e.target.src !== poster) e.target.src = poster;
+                        }}
+                      />
+                    )}
+                    <div className="luxury-shelf-scrim" />
+                    <span className="luxury-shelf-ep-tag">{epLabel}</span>
+                    {isCurrent && <span className="luxury-shelf-playing-tag">Đang phát</span>}
+                  </div>
+                  <div className="luxury-shelf-card-title">
+                    {meta?.title || `${movieTitle} — ${epLabel}`}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

@@ -4716,59 +4716,227 @@ body.is-watching-video::before {
   color: #e8c77b;
 }
 
-/* Quick Episodes Drawer (solid obsidian, 0 blur) */
-.luxury-episodes-drawer {
+/* Horizontal Episode Shelf inside Player (Zero-blur, unmounted on close) */
+.luxury-ep-shelf {
   position: absolute;
-  top: 0;
+  left: 0;
   right: 0;
   bottom: 0;
-  width: min(290px, 82%);
-  background: rgba(14, 12, 10, 0.96);
-  border-left: 1px solid rgba(244, 239, 230, 0.12);
-  z-index: 24;
+  z-index: 26;
+  background: rgba(11, 10, 9, 0.96);
+  border-top: 1px solid rgba(212, 168, 83, 0.28);
+  padding: 0.8rem 1.15rem 1rem;
   display: flex;
   flex-direction: column;
+  gap: 0.75rem;
 }
 
-.luxury-drawer-head {
+.luxury-shelf-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.95rem 1rem;
-  border-bottom: 1px solid rgba(244, 239, 230, 0.1);
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.luxury-shelf-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.luxury-shelf-title {
   font-family: var(--font-display);
-  font-size: 1.15rem;
+  font-size: 1.2rem;
+  font-weight: 600;
   color: #f4efe6;
 }
 
-.luxury-drawer-grid {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0.9rem;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
-  align-content: start;
+.luxury-shelf-count {
+  font-size: 0.7rem;
+  color: #988f82;
+  letter-spacing: 0.06em;
 }
 
-.luxury-drawer-ep {
-  padding: 0.5rem 0.3rem;
-  border-radius: 4px;
+.luxury-shelf-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.luxury-shelf-mode-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: #171411;
   border: 1px solid rgba(244, 239, 230, 0.12);
-  background: #0b0a09;
-  color: #d2cabd;
-  font-size: 0.75rem;
+  margin-right: 0.25rem;
+}
+
+.luxury-shelf-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.32rem 0.62rem;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: #988f82;
+  font-size: 0.7rem;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.luxury-shelf-mode-btn.active {
+  background: #d4a853;
+  color: #0b0a09;
+}
+
+.luxury-shelf-track {
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding-bottom: 0.35rem;
+  -webkit-overflow-scrolling: touch;
+}
+
+.luxury-shelf-track::-webkit-scrollbar {
+  height: 4px;
+}
+
+.luxury-shelf-track::-webkit-scrollbar-thumb {
+  background: rgba(212, 168, 83, 0.35);
+  border-radius: 999px;
+}
+
+/* Mode 1: Horizontal Thumbnail Cards */
+.luxury-shelf-card {
+  flex: 0 0 184px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(244, 239, 230, 0.14);
+  background: #151310;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.2s ease;
+}
+
+.luxury-shelf-card:hover {
+  border-color: rgba(212, 168, 83, 0.65);
+}
+
+.luxury-shelf-card.active {
+  border-color: #d4a853;
+  box-shadow: 0 0 0 1px #d4a853;
+}
+
+.luxury-shelf-thumb-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0b0a09;
+  overflow: hidden;
+}
+
+.luxury-shelf-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.luxury-shelf-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(11, 10, 9, 0.85) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+.luxury-shelf-ep-tag {
+  position: absolute;
+  left: 0.45rem;
+  bottom: 0.4rem;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(11, 10, 9, 0.85);
+  border: 1px solid rgba(212, 168, 83, 0.5);
+  color: #e8c77b;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.luxury-shelf-playing-tag {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.45rem;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #d4a853;
+  color: #0b0a09;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.luxury-shelf-card-title {
+  padding: 0.48rem 0.6rem 0.55rem;
+  font-size: 0.74rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #e8e1d5;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.luxury-drawer-ep.active {
+/* Mode 2: Horizontal Compact Episode Pills (never clipped!) */
+.luxury-shelf-pill {
+  flex: 0 0 auto;
+  min-width: 82px;
+  height: 38px;
+  padding: 0 0.85rem;
+  scroll-snap-align: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(244, 239, 230, 0.16);
+  background: #151310;
+  color: #e8e1d5;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.luxury-shelf-pill:hover {
+  border-color: #d4a853;
+  color: #e8c77b;
+}
+
+.luxury-shelf-pill.active {
   background: #d4a853;
   border-color: #d4a853;
   color: #0b0a09;
+  font-weight: 700;
+}
+
+@media (max-width: 680px) {
+  .luxury-shelf-card {
+    flex: 0 0 148px;
+  }
 }
 
 @media (max-width: 680px) {

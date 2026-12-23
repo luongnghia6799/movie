@@ -605,9 +605,11 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
                   <CustomPlayer
                     src={details.servers[activeServerIdx].episodes[activeEpisodeIdx].linkM3u8}
                     linkEmbed={details.servers[activeServerIdx].episodes[activeEpisodeIdx].linkEmbed}
-                    poster={details.posterUrl || details.thumbUrl}
+                    poster={details.thumbUrl || details.posterUrl}
                     movieTitle={details.name}
                     originTitle={details.originName}
+                    movieYear={details.year}
+                    isAnime={isAnimeMovie}
                     currentEpisodeName={details.servers[activeServerIdx].episodes[activeEpisodeIdx].name}
                     episodes={details.servers[activeServerIdx].episodes}
                     activeEpisodeIdx={activeEpisodeIdx}
