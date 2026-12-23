@@ -80,6 +80,13 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
   const [epPreview, setEpPreview] = useState(null);
   const [touchPreview, setTouchPreview] = useState(null); // { ep, originalIdx, data, loading, savedTime }
   const [showAllActors, setShowAllActors] = useState(false);
+  const [playerMode, setPlayerMode] = useState(
+    () => localStorage.getItem('player_mode') || 'custom'
+  );
+  const handleChangePlayerMode = (mode) => {
+    setPlayerMode(mode);
+    localStorage.setItem('player_mode', mode);
+  };
   const [episodeViewMode, setEpisodeViewMode] = useState(
     () => localStorage.getItem('episodeViewMode') || 'compact'
   );
@@ -613,6 +620,8 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
                       setShouldScroll(true);
                       setActiveEpisodeIdx(prev => prev + 1);
                     }}
+                    playerMode={playerMode}
+                    onChangePlayerMode={handleChangePlayerMode}
                   />
                 ) : (
                   <iframe
@@ -641,6 +650,26 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
                 </div>
                 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                  {details.servers[activeServerIdx]?.episodes[activeEpisodeIdx]?.linkM3u8 && (
+                    <div className="source-segmented-control" role="group" aria-label="Chế độ trình phát">
+                      <button
+                        type="button"
+                        className={`source-seg-btn ${playerMode === 'custom' ? 'active' : ''}`}
+                        onClick={() => handleChangePlayerMode('custom')}
+                        title="Trình phát Luxury Custom (Zero-Heat)"
+                      >
+                        Custom
+                      </button>
+                      <button
+                        type="button"
+                        className={`source-seg-btn ${playerMode === 'native' ? 'active' : ''}`}
+                        onClick={() => handleChangePlayerMode('native')}
+                        title="Trình phát mặc định hệ thống (Mát máy tối đa)"
+                      >
+                        Native
+                      </button>
+                    </div>
+                  )}
                   {!details.servers[activeServerIdx]?.episodes[activeEpisodeIdx]?.linkM3u8 &&
                     details.servers[activeServerIdx]?.episodes[activeEpisodeIdx]?.linkEmbed && (
                       <a
