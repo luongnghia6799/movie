@@ -158,6 +158,7 @@ const CustomPlayer = ({
   const gestureHudSubRef = useRef(null);
 
   const tapTimerRef = useRef(null);
+  const lastTouchTimeRef = useRef(0);
   const lastTapRef = useRef({ time: 0, side: null });
   const doubleTapAccRef = useRef({ side: null, seconds: 0 });
   const doubleTapClearRef = useRef(null);
@@ -235,7 +236,7 @@ const CustomPlayer = ({
       if (isPlayingRef.current && !isSettingsOpenRef.current && !isEpisodesOpenRef.current) {
         setShowControls(false);
       }
-    }, 2600);
+    }, 3500);
   }, []);
 
   const wakeControls = useCallback(() => {
@@ -680,6 +681,7 @@ const CustomPlayer = ({
   };
 
   const handleSurfaceTouchEnd = (e) => {
+    lastTouchTimeRef.current = Date.now();
     const wasBoosting = endHoldBoost();
     const g = touchGestureRef.current;
     g.active = false;
@@ -732,15 +734,18 @@ const CustomPlayer = ({
   };
 
   const handleSurfaceMouseDown = (e) => {
+    if (Date.now() - lastTouchTimeRef.current < 650) return;
     if (e.button !== 0) return;
     startHoldBoost();
   };
 
   const handleSurfaceMouseUp = () => {
+    if (Date.now() - lastTouchTimeRef.current < 650) return;
     endHoldBoost();
   };
 
-  const handleSurfaceClick = (e) => {
+  const handleSurfaceClick = () => {
+    if (Date.now() - lastTouchTimeRef.current < 650) return;
     if (isBoostingRef.current) return;
     if (isSettingsOpen || isEpisodesOpen) {
       setIsSettingsOpen(false);
@@ -755,6 +760,7 @@ const CustomPlayer = ({
   };
 
   const handleSurfaceDoubleClick = (e) => {
+    if (Date.now() - lastTouchTimeRef.current < 650) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const relX = (e.clientX - rect.left) / rect.width;
     if (relX < 0.3) {
@@ -920,8 +926,12 @@ const CustomPlayer = ({
     <div
       ref={containerRef}
       className={`custom-player-container luxury-custom-mode ${controlsVisible ? 'controls-awake' : 'controls-idle'}`}
-      onMouseMove={wakeControls}
+      onMouseMove={() => {
+        if (Date.now() - lastTouchTimeRef.current < 650) return;
+        wakeControls();
+      }}
       onMouseLeave={() => {
+        if (Date.now() - lastTouchTimeRef.current < 650) return;
         if (isPlaying && !isSettingsOpen && !isEpisodesOpen) {
           setShowControls(false);
         }
