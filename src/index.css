@@ -4337,7 +4337,7 @@ body.is-watching-video::before {
 
 .luxury-boost-pill {
   position: absolute;
-  top: 18px;
+  top: 20px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 22;
@@ -4345,15 +4345,15 @@ body.is-watching-video::before {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.36rem 0.9rem;
-  border-radius: 999px;
-  background: rgba(14, 12, 10, 0.9);
-  border: 1px solid rgba(212, 168, 83, 0.65);
-  color: #e8c77b;
-  font-size: 0.74rem;
+  padding: 0.25rem 0.5rem;
+  background: transparent;
+  border: none;
+  color: #f4efe6;
+  font-size: 0.82rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9), 0 0 20px rgba(0, 0, 0, 0.7);
 }
 
 .luxury-dtap-pill {
@@ -4362,15 +4362,15 @@ body.is-watching-video::before {
   transform: translateY(-50%);
   z-index: 22;
   pointer-events: none;
-  padding: 0.55rem 1.05rem;
-  border-radius: 999px;
-  background: rgba(14, 12, 10, 0.88);
-  border: 1px solid rgba(212, 168, 83, 0.6);
-  color: #e8c77b;
-  font-size: 0.92rem;
+  padding: 0.25rem 0.5rem;
+  background: transparent;
+  border: none;
+  color: #f4efe6;
+  font-size: 1.15rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.92), 0 0 24px rgba(0, 0, 0, 0.75);
 }
 
 .luxury-dtap-pill.left {
@@ -4388,26 +4388,26 @@ body.is-watching-video::before {
   transform: translate(-50%, -50%);
   z-index: 23;
   pointer-events: none;
-  padding: 0.65rem 1.25rem;
-  border-radius: var(--radius-sm);
-  background: rgba(14, 12, 10, 0.92);
-  border: 1px solid rgba(212, 168, 83, 0.55);
+  padding: 0.35rem 0.65rem;
+  background: transparent;
+  border: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.15rem;
   min-width: 132px;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.92), 0 0 24px rgba(0, 0, 0, 0.75);
 }
 
 .luxury-gesture-hud-main {
-  font-size: 1rem;
+  font-size: 1.25rem;
   font-weight: 700;
   color: #f4efe6;
   font-variant-numeric: tabular-nums;
 }
 
 .luxury-gesture-hud-sub {
-  font-size: 0.76rem;
+  font-size: 0.85rem;
   font-weight: 600;
   color: #e8c77b;
   font-variant-numeric: tabular-nums;
