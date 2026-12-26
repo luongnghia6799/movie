@@ -176,16 +176,7 @@ public class AppUpdateManager {
                     final String localSha = BuildConfig.GIT_COMMIT_SHA != null ? BuildConfig.GIT_COMMIT_SHA.trim() : "";
                     final String localTag = "v" + BuildConfig.VERSION_NAME;
 
-                    boolean isNewer = false;
-                    int versionCmp = compareVersions(tagName, localTag);
-                    if (versionCmp > 0) {
-                        isNewer = true;
-                    } else if (versionCmp == 0 && !localSha.isEmpty() && !shortRemoteSha.isEmpty()) {
-                        if (!remoteSha.toLowerCase().startsWith(localSha.toLowerCase())
-                                && !localSha.toLowerCase().startsWith(shortRemoteSha.toLowerCase())) {
-                            isNewer = true;
-                        }
-                    }
+                    boolean isNewer = compareVersions(tagName, localTag) > 0;
 
                     final String finalApkUrl = apkUrl;
                     final String finalShaDisplay = shortRemoteSha.isEmpty() ? assetSha256 : shortRemoteSha;
