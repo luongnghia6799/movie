@@ -241,6 +241,97 @@ export const fetchMovieTrailerId = async (source, slug) => {
   }
 };
 
+// Dynamically parse HLS .m3u8 playlist to detect injected mid-roll ad #EXT-X-DISCONTINUITY blocks (ZERO hardcoded timestamps!)
+const adRangesCache = new Map();
+
+export const detectHlsAdRanges = async (m3u8Url) => {
+  if (!m3u8Url || typeof m3u8Url !== 'string') return [];
+  const cacheKey = m3u8Url.split('?')[0];
+  if (adRangesCache.has(cacheKey)) return adRangesCache.get(cacheKey);
+
+  try {
+    const res1 = await fetch(m3u8Url, { mode: 'cors', credentials: 'omit' });
+    if (!res1.ok) return [];
+    let text = await res1.text();
+    let mediaUrl = m3u8Url;
+
+    // If this is a master playlist, resolve the first variant media playlist
+    if (text.includes('#EXT-X-STREAM-INF')) {
+      const subLine = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .find((l) => l && !l.startsWith('#'));
+      if (subLine) {
+        mediaUrl = new URL(subLine, m3u8Url).href;
+        const res2 = await fetch(mediaUrl, { mode: 'cors', credentials: 'omit' });
+        if (!res2.ok) return [];
+        text = await res2.text();
+      }
+    }
+
+    const lines = text.split(/\r?\n/);
+    const blocks = [];
+    let elapsed = 0;
+    let blockStart = 0;
+    let blockDur = 0;
+    let blockUris = [];
+    let pendingDur = 0;
+
+    const flushBlock = () => {
+      if (blockUris.length > 0 && blockDur > 0) {
+        blocks.push({
+          start: blockStart,
+          end: elapsed,
+          dur: blockDur,
+          uris: blockUris
+        });
+      }
+      blockStart = elapsed;
+      blockDur = 0;
+      blockUris = [];
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      if (line.startsWith('#EXTINF:')) {
+        const m = line.match(/^#EXTINF:([0-9.]+)/);
+        pendingDur = m ? parseFloat(m[1]) : 0;
+      } else if (line === '#EXT-X-DISCONTINUITY') {
+        flushBlock();
+      } else if (!line.startsWith('#')) {
+        elapsed += pendingDur;
+        blockDur += pendingDur;
+        blockUris.push(line);
+        pendingDur = 0;
+      }
+    }
+    flushBlock();
+
+    // Identify injected mid-roll ad blocks dynamically:
+    // - Never touch normal relative movie segments or convertv9/ watermarked movie clips
+    // - Match discontinuity blocks (8s..120s) whose segments use injected ad paths like /v9/<hash>/segment_0001.ts or /ads/
+    const adRanges = [];
+    for (const blk of blocks) {
+      if (blk.dur < 8 || blk.dur > 120) continue;
+      const sample = blk.uris[0] || '';
+      if (/^convertv\d+\//i.test(sample)) continue;
+      const isInjectedAdPath =
+        /^\/v\d+\/[^/]+\/segment_\d+/i.test(sample) ||
+        /\/ads?\//i.test(sample) ||
+        (/^\//.test(sample) && /segment_\d+\.ts/i.test(sample));
+      if (isInjectedAdPath) {
+        adRanges.push({ start: blk.start, end: blk.end });
+      }
+    }
+
+    adRangesCache.set(cacheKey, adRanges);
+    return adRanges;
+  } catch {
+    return [];
+  }
+};
+
 export const fetchMovies = async (source, page = 1) => {
   const config = API_CONFIGS[source];
   if (!config) throw new Error('Invalid API Source');

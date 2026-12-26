@@ -25,7 +25,7 @@ import {
   Unlock,
   PictureInPicture2
 } from 'lucide-react';
-import { fetchSkipTimes, fetchShowEpisodesMap } from '../services/api';
+import { fetchSkipTimes, fetchShowEpisodesMap, detectHlsAdRanges } from '../services/api';
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
 
@@ -154,6 +154,11 @@ const CustomPlayer = ({
   const [isAutoSkipEnabled, setIsAutoSkipEnabled] = useState(() => {
     return localStorage.getItem('auto_skip_intro_outro') !== 'false';
   });
+  const [isAutoSkipAdsEnabled, setIsAutoSkipAdsEnabled] = useState(() => {
+    return localStorage.getItem('auto_skip_hls_ads') !== 'false';
+  });
+  const adRangesRef = useRef([]);
+  const lastAdSkipAtRef = useRef(0);
 
   const showControlsRef = useRef(showControls);
   const isPlayingRef = useRef(isPlaying);
@@ -316,12 +321,26 @@ const CustomPlayer = ({
     hasAutoSkippedRecapRef.current = false;
     hasAutoSkippedEdRef.current = false;
     skipFetchedForSrcRef.current = '';
+    adRangesRef.current = [];
+    lastAdSkipAtRef.current = 0;
     setIsSettingsOpen(false);
     setIsEpisodesOpen(false);
     setUpNextCountdown(null);
     upNextDismissedRef.current = false;
     nextEpPreloadedRef.current = '';
   }, [src, currentEpisodeName, movieTitle, originTitle]);
+
+  // Dynamically inspect HLS .m3u8 once per episode to detect injected mid-roll ad discontinuity blocks
+  useEffect(() => {
+    if (!src) return;
+    let active = true;
+    detectHlsAdRanges(src).then((ranges) => {
+      if (active) adRangesRef.current = ranges || [];
+    });
+    return () => {
+      active = false;
+    };
+  }, [src]);
 
   // Detect Picture-in-Picture support (Desktop Chrome/Edge/Safari + iPadOS Safari)
   useEffect(() => {
@@ -550,6 +569,13 @@ const CustomPlayer = ({
     setIsAutoSkipEnabled(nextVal);
     localStorage.setItem('auto_skip_intro_outro', String(nextVal));
     triggerNotice(nextVal ? 'Đã bật tự động bỏ qua Intro / Outro' : 'Đã tắt tự động bỏ qua');
+  };
+
+  const toggleAutoSkipAds = () => {
+    const nextVal = !isAutoSkipAdsEnabled;
+    setIsAutoSkipAdsEnabled(nextVal);
+    localStorage.setItem('auto_skip_hls_ads', String(nextVal));
+    triggerNotice(nextVal ? 'Đã bật tự động bỏ qua quảng cáo' : 'Đã tắt bỏ qua quảng cáo');
   };
 
   const togglePlay = () => {
@@ -924,6 +950,24 @@ const CustomPlayer = ({
     // Update scrubber DOM only when custom controls are actually visible
     if (playerMode === 'custom' && showControlsRef.current) {
       syncProgressDOM();
+    }
+
+    // Dynamically skip injected HLS mid-roll ad discontinuity blocks (works on PC, iPad, Custom & Native!)
+    if (isAutoSkipAdsEnabled && adRangesRef.current.length > 0) {
+      const now = Date.now();
+      if (now - lastAdSkipAtRef.current > 2000) {
+        const activeAd = adRangesRef.current.find(
+          (ad) => currentTime >= ad.start - 0.35 && currentTime < ad.end - 0.4
+        );
+        if (activeAd) {
+          lastAdSkipAtRef.current = now;
+          const jumpTarget = Math.min(activeAd.end + 0.15, duration ? duration - 1 : activeAd.end);
+          video.currentTime = jumpTarget;
+          const adSecs = Math.max(1, Math.round(activeAd.end - activeAd.start));
+          triggerNotice(`Đã bỏ qua quảng cáo (${adSecs}s)`);
+          return;
+        }
+      }
     }
 
     // Check verified AniSkip / IntroDB ranges
@@ -1443,6 +1487,17 @@ const CustomPlayer = ({
                         <span>Auto Skip Intro / Outro</span>
                         <span className={`luxury-mini-pill ${isAutoSkipEnabled ? 'on' : ''}`}>
                           {isAutoSkipEnabled ? 'BẬT' : 'TẮT'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="luxury-settings-toggle-row"
+                        onClick={toggleAutoSkipAds}
+                      >
+                        <span>Bỏ qua quảng cáo (HLS)</span>
+                        <span className={`luxury-mini-pill ${isAutoSkipAdsEnabled ? 'on' : ''}`}>
+                          {isAutoSkipAdsEnabled ? 'BẬT' : 'TẮT'}
                         </span>
                       </button>
                     </div>
