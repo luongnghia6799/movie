@@ -49,6 +49,8 @@ public class PlayerActivity extends Activity {
     private TextView txtAutoSkipNotice;
     private android.widget.ImageButton btnToggleAutoSkip;
     private boolean isAutoSkipEnabled = true;
+    private boolean isAutoSkipAdsEnabled = true;
+    private boolean currentSkipIsNextEpisode = false;
 
     // Minimalist Seek Delta HUD Components (D-Pad Left/Right without showing full controller)
     private View seekIndicatorContainer;
@@ -200,14 +202,15 @@ public class PlayerActivity extends Activity {
                     if (streamStatsContainer != null) {
                         streamStatsContainer.setVisibility(isStatsHudVisible ? View.VISIBLE : View.GONE);
                     }
-                    Toast.makeText(PlayerActivity.this, isStatsHudVisible ? "Đã BẬT bảng thông số mạng & % load" : "Đã TẮT bảng thông số", Toast.LENGTH_SHORT).show();
+                    showAutoSkipNotice(isStatsHudVisible ? "Đã BẬT bảng thông số mạng" : "Đã TẮT bảng thông số");
                 }
             });
         }
 
-        // Load Auto-skip preference (default: true)
+        // Load Auto-skip preferences (default: true)
         final android.content.SharedPreferences appPrefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
         isAutoSkipEnabled = appPrefs.getBoolean("auto_skip_intro_outro", true);
+        isAutoSkipAdsEnabled = appPrefs.getBoolean("auto_skip_hls_ads", true);
         updateAutoSkipToggleUI();
 
         if (btnToggleAutoSkip != null) {
@@ -217,7 +220,7 @@ public class PlayerActivity extends Activity {
                     isAutoSkipEnabled = !isAutoSkipEnabled;
                     appPrefs.edit().putBoolean("auto_skip_intro_outro", isAutoSkipEnabled).apply();
                     updateAutoSkipToggleUI();
-                    Toast.makeText(PlayerActivity.this, isAutoSkipEnabled ? "Đã BẬT tự động bỏ qua Intro/Outro" : "Đã TẮT tự động bỏ qua", Toast.LENGTH_SHORT).show();
+                    showAutoSkipNotice(isAutoSkipEnabled ? "Đã BẬT tự động bỏ qua & qua tập" : "Đã TẮT tự động bỏ qua & qua tập");
                 }
             });
         }
@@ -640,6 +643,7 @@ public class PlayerActivity extends Activity {
         skipSourceName = "";
         detectedAdRangesMs.clear();
         lastAdSkipElapsedMs = 0;
+        currentSkipIsNextEpisode = false;
         if (skipButtonContainer != null) skipButtonContainer.setVisibility(View.GONE);
         if (txtAutoSkipNotice != null) txtAutoSkipNotice.setVisibility(View.GONE);
     }
@@ -932,12 +936,25 @@ public class PlayerActivity extends Activity {
         if (m3u8Url == null || !m3u8Url.contains(".m3u8")) return;
         detectedAdRangesMs.clear();
         lastAdSkipElapsedMs = 0;
+        currentSkipIsNextEpisode = false;
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
                     android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-                    String text = NetworkUtils.fetchString(m3u8Url);
+                    String text;
+                    if (m3u8Url.startsWith("file://")) {
+                        java.io.File f = new java.io.File(android.net.Uri.parse(m3u8Url).getPath());
+                        if (!f.exists()) return;
+                        java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader(f));
+                        StringBuilder sb = new StringBuilder();
+                        String l;
+                        while ((l = br.readLine()) != null) sb.append(l).append('\n');
+                        br.close();
+                        text = sb.toString();
+                    } else {
+                        text = NetworkUtils.fetchString(m3u8Url);
+                    }
                     if (text == null || text.isEmpty()) return;
                     String mediaUrl = m3u8Url;
 
@@ -956,13 +973,15 @@ public class PlayerActivity extends Activity {
                         }
                     }
 
+                    // Parse all discontinuity blocks first so we know the dominant movie segment prefix
                     String[] lines = text.split("\\r?\\n");
+                    java.util.List<double[]> blockTimes = new java.util.ArrayList<>();
+                    java.util.List<String> blockFirstUris = new java.util.ArrayList<>();
                     double elapsedSec = 0.0;
                     double blockStartSec = 0.0;
                     double blockDurSec = 0.0;
                     double pendingDurSec = 0.0;
                     String firstUri = "";
-                    java.util.List<long[]> found = new java.util.ArrayList<>();
 
                     for (String raw : lines) {
                         String line = raw.trim();
@@ -976,13 +995,9 @@ public class PlayerActivity extends Activity {
                                 pendingDurSec = 0.0;
                             }
                         } else if ("#EXT-X-DISCONTINUITY".equals(line)) {
-                            if (!firstUri.isEmpty() && blockDurSec >= 8.0 && blockDurSec <= 120.0) {
-                                if (isInjectedAdSegmentPath(firstUri)) {
-                                    found.add(new long[] {
-                                            Math.round(blockStartSec * 1000.0),
-                                            Math.round(elapsedSec * 1000.0)
-                                    });
-                                }
+                            if (!firstUri.isEmpty() && blockDurSec > 0.0) {
+                                blockTimes.add(new double[]{ blockStartSec, elapsedSec, blockDurSec });
+                                blockFirstUris.add(firstUri);
                             }
                             blockStartSec = elapsedSec;
                             blockDurSec = 0.0;
@@ -994,11 +1009,40 @@ public class PlayerActivity extends Activity {
                             pendingDurSec = 0.0;
                         }
                     }
-                    if (!firstUri.isEmpty() && blockDurSec >= 8.0 && blockDurSec <= 120.0 && isInjectedAdSegmentPath(firstUri)) {
-                        found.add(new long[] {
-                                Math.round(blockStartSec * 1000.0),
-                                Math.round(elapsedSec * 1000.0)
-                        });
+                    if (!firstUri.isEmpty() && blockDurSec > 0.0) {
+                        blockTimes.add(new double[]{ blockStartSec, elapsedSec, blockDurSec });
+                        blockFirstUris.add(firstUri);
+                    }
+
+                    // Find the dominant movie segment prefix (longest total duration block)
+                    String dominantPrefix = "";
+                    double maxDur = 0.0;
+                    for (int i = 0; i < blockTimes.size(); i++) {
+                        if (blockTimes.get(i)[2] > maxDur) {
+                            maxDur = blockTimes.get(i)[2];
+                            dominantPrefix = extractSegmentPrefix(blockFirstUris.get(i));
+                        }
+                    }
+
+                    java.util.List<long[]> found = new java.util.ArrayList<>();
+                    for (int i = 0; i < blockTimes.size(); i++) {
+                        double bStart = blockTimes.get(i)[0];
+                        double bEnd = blockTimes.get(i)[1];
+                        double bDur = blockTimes.get(i)[2];
+                        String uri = blockFirstUris.get(i);
+                        if (bDur < 5.0 || bDur > 120.0) continue;
+                        // Match explicit ad paths OR short mid-roll discontinuity blocks from a different path/host than the main movie
+                        boolean explicitAd = isInjectedAdSegmentPath(uri);
+                        boolean foreignMidroll = (blockTimes.size() >= 3 && i > 0 && i < blockTimes.size() - 1
+                                && maxDur >= 180.0
+                                && !dominantPrefix.isEmpty()
+                                && !dominantPrefix.equals(extractSegmentPrefix(uri)));
+                        if (explicitAd || foreignMidroll) {
+                            found.add(new long[] {
+                                    Math.round(bStart * 1000.0),
+                                    Math.round(bEnd * 1000.0)
+                            });
+                        }
                     }
 
                     if (!found.isEmpty() && m3u8Url.equals(currentVideoUrl)) {
@@ -1013,6 +1057,15 @@ public class PlayerActivity extends Activity {
         }).start();
     }
 
+    private String extractSegmentPrefix(String uri) {
+        if (uri == null) return "";
+        String clean = uri.trim().toLowerCase();
+        int q = clean.indexOf('?');
+        if (q >= 0) clean = clean.substring(0, q);
+        int lastSlash = clean.lastIndexOf('/');
+        return lastSlash >= 0 ? clean.substring(0, lastSlash + 1) : "__relative__";
+    }
+
     private boolean isInjectedAdSegmentPath(String uri) {
         if (uri == null || uri.isEmpty()) return false;
         String lower = uri.toLowerCase();
@@ -1020,6 +1073,9 @@ public class PlayerActivity extends Activity {
         return lower.matches("^/v\\d+/[^/]+/segment_\\d+.*")
                 || lower.contains("/ad/")
                 || lower.contains("/ads/")
+                || lower.contains("adjump")
+                || lower.contains("quangcao")
+                || lower.contains("/promo/")
                 || (lower.startsWith("/") && lower.matches(".*/segment_\\d+\\.ts.*"));
     }
 
@@ -1028,8 +1084,8 @@ public class PlayerActivity extends Activity {
         final long pos = player.getCurrentPosition();
         final long duration = player.getDuration();
 
-        // Dynamically skip injected HLS mid-roll ad discontinuity blocks (zero hardcoded timestamps)
-        if (!detectedAdRangesMs.isEmpty()) {
+        // Dynamically skip injected HLS mid-roll ad discontinuity blocks (respects user toggle)
+        if (isAutoSkipAdsEnabled && !detectedAdRangesMs.isEmpty()) {
             long now = android.os.SystemClock.elapsedRealtime();
             if (now - lastAdSkipElapsedMs > 2000L) {
                 for (long[] range : detectedAdRangesMs) {
@@ -1053,6 +1109,7 @@ public class PlayerActivity extends Activity {
 
         if (inOp) {
             long target = duration > 0 ? Math.min(opEndTimeMs, duration - 1000) : opEndTimeMs;
+            currentSkipIsNextEpisode = false;
             if (isAutoSkipEnabled && !hasAutoSkippedOp) {
                 hasAutoSkippedOp = true;
                 player.seekTo(target);
@@ -1063,6 +1120,7 @@ public class PlayerActivity extends Activity {
             }
         } else if (inRecap) {
             long target = duration > 0 ? Math.min(recapEndTimeMs, duration - 1000) : recapEndTimeMs;
+            currentSkipIsNextEpisode = false;
             if (isAutoSkipEnabled && !hasAutoSkippedRecap) {
                 hasAutoSkippedRecap = true;
                 player.seekTo(target);
@@ -1073,15 +1131,23 @@ public class PlayerActivity extends Activity {
             }
         } else if (inEd) {
             long target = duration > 0 ? Math.min(edEndTimeMs, duration - 1000) : edEndTimeMs;
+            boolean hasNextEp = (embeds != null && currentIndex + 1 < embeds.size());
             if (isAutoSkipEnabled && !hasAutoSkippedEd) {
                 hasAutoSkippedEd = true;
-                player.seekTo(target);
-                showAutoSkipNotice("Đã tự động bỏ qua Outro" + sourceTag);
                 hideSkipButton();
+                if (hasNextEp) {
+                    showAutoSkipNotice("Chuyển tập tiếp theo (Outro" + sourceTag + ")");
+                    playNext();
+                } else {
+                    player.seekTo(target);
+                    showAutoSkipNotice("Đã tự động bỏ qua Outro" + sourceTag);
+                }
             } else if (!isAutoSkipEnabled) {
-                showSkipButton("Bỏ qua Outro", target);
+                currentSkipIsNextEpisode = hasNextEp;
+                showSkipButton(hasNextEp ? "Tập tiếp theo" : "Bỏ qua Outro", target);
             }
         } else {
+            currentSkipIsNextEpisode = false;
             hideSkipButton();
         }
     }
@@ -1111,23 +1177,38 @@ public class PlayerActivity extends Activity {
     }
 
     private void performManualSkip() {
-        if (player != null && currentSkipTargetMs > 0) {
+        if (player == null) return;
+        if (currentSkipIsNextEpisode && embeds != null && currentIndex + 1 < embeds.size()) {
+            currentSkipIsNextEpisode = false;
+            hideSkipButton();
+            showAutoSkipNotice("Đang chuyển tập tiếp theo...");
+            playNext();
+            return;
+        }
+        if (currentSkipTargetMs > 0) {
             player.seekTo(currentSkipTargetMs);
             hideSkipButton();
-            Toast.makeText(this, "Đã bỏ qua thành công!", Toast.LENGTH_SHORT).show();
+            showAutoSkipNotice("Đã bỏ qua");
         }
     }
 
     private void showAutoSkipNotice(final String message) {
-        if (txtAutoSkipNotice != null) {
-            txtAutoSkipNotice.setText(message);
-            txtAutoSkipNotice.setVisibility(View.VISIBLE);
-            txtAutoSkipNotice.setAlpha(0f);
-            txtAutoSkipNotice.animate().alpha(1.0f).setDuration(250).start();
+        if (message == null || message.isEmpty()) return;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (txtAutoSkipNotice != null && !isFinishing() && !isDestroyed()) {
+                    txtAutoSkipNotice.setText(message);
+                    txtAutoSkipNotice.setVisibility(View.VISIBLE);
+                    txtAutoSkipNotice.animate().cancel();
+                    txtAutoSkipNotice.setAlpha(0f);
+                    txtAutoSkipNotice.animate().alpha(1.0f).setDuration(220).start();
 
-            txtAutoSkipNotice.removeCallbacks(hideNoticeRunnable);
-            txtAutoSkipNotice.postDelayed(hideNoticeRunnable, 2500);
-        }
+                    txtAutoSkipNotice.removeCallbacks(hideNoticeRunnable);
+                    txtAutoSkipNotice.postDelayed(hideNoticeRunnable, 2600);
+                }
+            }
+        });
     }
 
     private final Runnable hideNoticeRunnable = new Runnable() {
@@ -1450,7 +1531,7 @@ public class PlayerActivity extends Activity {
 
     private void startEpisode() {
         if (currentIndex < 0 || currentIndex >= embeds.size()) {
-            Toast.makeText(this, "Hết danh sách tập phim!", Toast.LENGTH_SHORT).show();
+            showAutoSkipNotice("Hết danh sách tập phim!");
             finish();
             return;
         }
@@ -1590,7 +1671,7 @@ public class PlayerActivity extends Activity {
 
         if (savedPos > 0) {
             player.seekTo(savedPos);
-            Toast.makeText(this, "Tiếp tục xem từ " + formatTime(savedPos), Toast.LENGTH_SHORT).show();
+            showAutoSkipNotice("Tiếp tục xem từ " + formatTime(savedPos));
         } else {
             player.seekTo(0);
         }

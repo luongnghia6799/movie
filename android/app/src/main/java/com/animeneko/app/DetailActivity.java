@@ -29,8 +29,12 @@ public class DetailActivity extends Activity {
     private TextView detailTitle, detailOriginalTitle, detailMeta, detailDescription, episodesSectionHeader;
     private TextView badgeQuality;
     private LinearLayout episodesLayoutContainer;
-    private Button btnFavorite, btnResume, btnTrailer;
+    private Button btnFavorite, btnResume;
+    private android.widget.FrameLayout detailTrailerBackdropContainer;
     private String currentTrailerYoutubeId = "";
+    private final android.os.Handler detailTrailerHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable pendingDetailTrailerRunnable = null;
+    private android.webkit.WebView activeDetailTrailerWebView = null;
     private android.widget.ImageButton btnConfigRd;
 
     // API Source Selector support
@@ -68,6 +72,7 @@ public class DetailActivity extends Activity {
 
     private boolean isFavorite = false;
     private android.graphics.Typeface appFont;
+    private android.graphics.Typeface displayFont;
 
     private void applyAppFont(TextView view, boolean isBold) {
         if (view == null) return;
@@ -78,6 +83,15 @@ public class DetailActivity extends Activity {
         }
     }
 
+    private void applyDisplayFont(TextView view, boolean isItalic) {
+        if (view == null) return;
+        if (displayFont != null) {
+            view.setTypeface(displayFont, isItalic ? android.graphics.Typeface.ITALIC : android.graphics.Typeface.BOLD);
+        } else {
+            view.setTypeface(android.graphics.Typeface.SERIF, isItalic ? android.graphics.Typeface.ITALIC : android.graphics.Typeface.BOLD);
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -85,8 +99,10 @@ public class DetailActivity extends Activity {
 
         try {
             appFont = androidx.core.content.res.ResourcesCompat.getFont(this, R.font.be_vietnam_pro);
+            displayFont = androidx.core.content.res.ResourcesCompat.getFont(this, R.font.cormorant_garamond_bold);
         } catch (Exception e) {
             appFont = null;
+            displayFont = null;
         }
 
         detailScrollView = findViewById(R.id.detailScrollView);
@@ -101,7 +117,7 @@ public class DetailActivity extends Activity {
         episodesLayoutContainer = findViewById(R.id.episodesLayoutContainer);
         btnFavorite = findViewById(R.id.btnFavorite);
         btnResume = findViewById(R.id.btnResume);
-        btnTrailer = findViewById(R.id.btnTrailer);
+        detailTrailerBackdropContainer = findViewById(R.id.detailTrailerBackdropContainer);
 
         serverSectionTitle = findViewById(R.id.serverSectionTitle);
         serverScrollView = findViewById(R.id.serverScrollView);
@@ -111,31 +127,20 @@ public class DetailActivity extends Activity {
         relatedScrollView = findViewById(R.id.relatedScrollView);
         relatedMoviesContainer = findViewById(R.id.relatedMoviesContainer);
 
-        applyAppFont(detailTitle, true);
-        applyAppFont(detailOriginalTitle, false);
-        applyAppFont(detailMeta, false);
+        applyDisplayFont(detailTitle, false);
+        applyDisplayFont(detailOriginalTitle, true);
+        applyAppFont(detailMeta, true);
         applyAppFont(badgeQuality, true);
         applyAppFont(detailDescription, false);
-        applyAppFont(episodesSectionHeader, true);
+        applyDisplayFont(episodesSectionHeader, false);
         applyAppFont(btnFavorite, true);
         applyAppFont(btnResume, true);
-        applyAppFont(btnTrailer, true);
-        applyAppFont(serverSectionTitle, true);
-        applyAppFont(relatedSectionTitle, true);
+        applyDisplayFont((TextView) findViewById(R.id.sourceSectionTitle), false);
+        applyDisplayFont(serverSectionTitle, false);
+        applyDisplayFont(relatedSectionTitle, false);
 
         setupFocusScale(btnFavorite);
         setupFocusScale(btnResume);
-        if (btnTrailer != null) {
-            setupFocusScale(btnTrailer);
-            btnTrailer.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    if (currentTrailerYoutubeId != null && !currentTrailerYoutubeId.isEmpty()) {
-                        openTrailerPlayer(currentTrailerYoutubeId);
-                    }
-                }
-            });
-        }
 
         btnConfigRd = findViewById(R.id.btnConfigRd);
         if (btnConfigRd != null) {
@@ -373,8 +378,8 @@ public class DetailActivity extends Activity {
         btnFavorite.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_favorites_sm, 0, 0, 0);
         btnFavorite.setCompoundDrawablePadding((int) (8 * getResources().getDisplayMetrics().density));
         boolean focused = btnFavorite.isFocused();
-        int fgColor = focused ? 0xff111318 : (isFavorite ? 0xffe8c77b : 0xffe2e8f0);
-        btnFavorite.setText(isFavorite ? "Đã Yêu thích" : "Thêm Yêu thích");
+        int fgColor = (focused || isFavorite) ? 0xffe8c77b : 0xfff7f3eb;
+        btnFavorite.setText(isFavorite ? "ĐÃ LƯU" : "DANH SÁCH CỦA TÔI");
         btnFavorite.setTextColor(fgColor);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
             btnFavorite.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(fgColor));
@@ -2807,8 +2812,16 @@ public class DetailActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        stopBackdropTrailer();
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
+        stopBackdropTrailer();
+        detailTrailerHandler.removeCallbacksAndMessages(null);
         episodeThumbViews.clear();
         episodeSubtitleViews.clear();
         tmdbEpisodePlan = null;
@@ -2895,29 +2908,61 @@ public class DetailActivity extends Activity {
 
     private void setTrailerYoutubeId(final String ytId) {
         if (ytId == null || ytId.trim().isEmpty()) return;
-        currentTrailerYoutubeId = ytId.trim();
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                if (btnTrailer != null && !isFinishing() && !isDestroyed()) {
-                    btnTrailer.setVisibility(View.VISIBLE);
-                }
-            }
-        });
+        final String cleanId = ytId.trim();
+        if (cleanId.equals(currentTrailerYoutubeId) && activeDetailTrailerWebView != null) return;
+        currentTrailerYoutubeId = cleanId;
+        scheduleBackdropTrailerAutoPlay(cleanId);
     }
 
-    private void openTrailerPlayer(final String ytId) {
-        if (ytId == null || ytId.isEmpty() || isFinishing() || isDestroyed()) return;
+    private void scheduleBackdropTrailerAutoPlay(final String ytId) {
+        if (pendingDetailTrailerRunnable != null) {
+            detailTrailerHandler.removeCallbacks(pendingDetailTrailerRunnable);
+            pendingDetailTrailerRunnable = null;
+        }
+        if (ytId == null || ytId.isEmpty()) return;
+        if (!getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE).getBoolean("auto_play_trailer", true)) return;
+        pendingDetailTrailerRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (!isFinishing() && !isDestroyed() && hasWindowFocus() && activeDetailTrailerWebView == null) {
+                    startBackdropTrailer(ytId);
+                }
+            }
+        };
+        detailTrailerHandler.postDelayed(pendingDetailTrailerRunnable, 5000L);
+    }
 
-        final android.app.Dialog dialog = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
-        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.setBackgroundColor(0xff000000);
-        root.setLayoutParams(new android.view.ViewGroup.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+    private void stopBackdropTrailer() {
+        if (pendingDetailTrailerRunnable != null) {
+            detailTrailerHandler.removeCallbacks(pendingDetailTrailerRunnable);
+            pendingDetailTrailerRunnable = null;
+        }
+        android.webkit.WebView wv = activeDetailTrailerWebView;
+        activeDetailTrailerWebView = null;
+        if (detailTrailerBackdropContainer != null) {
+            detailTrailerBackdropContainer.animate().cancel();
+            detailTrailerBackdropContainer.removeAllViews();
+            detailTrailerBackdropContainer.setVisibility(View.GONE);
+            detailTrailerBackdropContainer.setAlpha(0f);
+        }
+        if (wv != null) {
+            try {
+                wv.onPause();
+                wv.loadUrl("about:blank");
+                wv.destroy();
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private void startBackdropTrailer(final String ytId) {
+        if (ytId == null || ytId.isEmpty() || isFinishing() || isDestroyed() || detailTrailerBackdropContainer == null) return;
+        stopBackdropTrailer();
 
         final android.webkit.WebView webView = new android.webkit.WebView(this);
         webView.setBackgroundColor(0xff000000);
+        webView.setFocusable(false);
+        webView.setFocusableInTouchMode(false);
+        webView.setClickable(false);
         webView.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT));
@@ -2928,106 +2973,63 @@ public class DetailActivity extends Activity {
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setLoadWithOverviewMode(true);
         ws.setUseWideViewPort(true);
-        ws.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+        ws.setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         webView.setWebChromeClient(new android.webkit.WebChromeClient());
         webView.setWebViewClient(new android.webkit.WebViewClient());
+        webView.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface
+            public void onPlaying() {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!isFinishing() && !isDestroyed()
+                                && activeDetailTrailerWebView == webView
+                                && detailTrailerBackdropContainer != null) {
+                            detailTrailerBackdropContainer.animate()
+                                    .alpha(1f)
+                                    .setDuration(600)
+                                    .start();
+                        }
+                    }
+                });
+            }
+        }, "DetailTrailerBridge");
 
-        String embedUrl = "https://www.youtube.com/embed/" + ytId
-                + "?autoplay=1&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&controls=1&fs=0&enablejsapi=1";
+        String appOrigin = "https://" + getPackageName();
+        String safeYtId = ytId.replaceAll("[^A-Za-z0-9_-]", "");
         String html = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1.0'>"
                 + "<style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;}"
-                + "iframe{position:fixed;inset:0;width:100%;height:100%;border:0;}</style></head><body>"
-                + "<iframe id='yt' src='" + embedUrl + "' allow='autoplay; encrypted-media; fullscreen' allowfullscreen></iframe>"
-                + "</body></html>";
-        webView.loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null);
-        root.addView(webView);
+                + "#wrap{position:fixed;inset:0;overflow:hidden;background:#000;}"
+                + "#player,iframe{position:absolute;top:50%;left:50%;width:136%;height:136%;transform:translate(-50%,-50%);border:0;pointer-events:none;}</style></head>"
+                + "<body><div id='wrap'><div id='player'></div></div>"
+                + "<script src='https://www.youtube.com/iframe_api'></script>"
+                + "<script>"
+                + "var revealed=false;"
+                + "function onYouTubeIframeAPIReady(){"
+                + "  new YT.Player('player',{"
+                + "    videoId:'" + safeYtId + "',"
+                + "    host:'https://www.youtube.com',"
+                + "    playerVars:{autoplay:1,mute:1,controls:0,disablekb:1,fs:0,rel:0,modestbranding:1,iv_load_policy:3,playsinline:1,loop:1,playlist:'" + safeYtId + "',origin:'" + appOrigin + "'},"
+                + "    events:{"
+                + "      onReady:function(e){try{e.target.mute();e.target.playVideo();}catch(err){}},"
+                + "      onStateChange:function(e){"
+                + "        if(e.data===1&&!revealed){"
+                + "          revealed=true;"
+                + "          try{e.target.unMute();e.target.setVolume(75);}catch(err){}"
+                + "          setTimeout(function(){try{DetailTrailerBridge.onPlaying();}catch(err){}},450);"
+                + "        }"
+                + "      }"
+                + "    }"
+                + "  });"
+                + "}"
+                + "</script></body></html>";
 
-        // Minimalist floating top bar: Title + Open in YouTube App + Close
-        float d = getResources().getDisplayMetrics().density;
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        topBar.setPadding((int) (24 * d), (int) (18 * d), (int) (24 * d), (int) (14 * d));
-        topBar.setBackgroundColor(0x9906080c);
-        android.widget.FrameLayout.LayoutParams topLp = new android.widget.FrameLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.Gravity.TOP);
-        root.addView(topBar, topLp);
-
-        TextView txtTitle = new TextView(this);
-        txtTitle.setText("Trailer • " + (animeName != null ? animeName : ""));
-        txtTitle.setTextColor(0xfff8fafc);
-        txtTitle.setTextSize(16f);
-        txtTitle.setSingleLine(true);
-        txtTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        applyAppFont(txtTitle, true);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        titleLp.setMarginEnd((int) (16 * d));
-        topBar.addView(txtTitle, titleLp);
-
-        Button btnOpenYt = new Button(this);
-        btnOpenYt.setText("Mở YouTube");
-        btnOpenYt.setAllCaps(false);
-        btnOpenYt.setTextColor(0xfff8fafc);
-        btnOpenYt.setTextSize(13f);
-        btnOpenYt.setBackgroundResource(R.drawable.btn_secondary_dark);
-        btnOpenYt.setPadding((int) (16 * d), 0, (int) (16 * d), 0);
-        btnOpenYt.setFocusable(true);
-        applyAppFont(btnOpenYt, true);
-        setupFocusScale(btnOpenYt);
-        LinearLayout.LayoutParams ytLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (int) (38 * d));
-        ytLp.setMarginEnd((int) (10 * d));
-        topBar.addView(btnOpenYt, ytLp);
-
-        Button btnClose = new Button(this);
-        btnClose.setText("Đóng");
-        btnClose.setAllCaps(false);
-        btnClose.setTextColor(0xff06110b);
-        btnClose.setTextSize(13f);
-        btnClose.setBackgroundResource(R.drawable.btn_primary_gold);
-        btnClose.setPadding((int) (18 * d), 0, (int) (18 * d), 0);
-        btnClose.setFocusable(true);
-        applyAppFont(btnClose, true);
-        setupFocusScale(btnClose);
-        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (int) (38 * d));
-        topBar.addView(btnClose, closeLp);
-
-        btnOpenYt.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-                try {
-                    Intent ytIntent = new Intent(Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://www.youtube.com/watch?v=" + ytId));
-                    startActivity(ytIntent);
-                } catch (Exception e) {
-                    Toast.makeText(DetailActivity.this, "Không tìm thấy ứng dụng YouTube trên TV", Toast.LENGTH_SHORT).show();
-                }
-            }
-        });
-
-        btnClose.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-            }
-        });
-
-        dialog.setContentView(root);
-        dialog.setCancelable(true);
-        dialog.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
-            @Override
-            public void onDismiss(android.content.DialogInterface dInterface) {
-                try {
-                    webView.onPause();
-                    webView.loadUrl("about:blank");
-                    webView.destroy();
-                } catch (Throwable ignored) {}
-            }
-        });
-        dialog.show();
-        btnClose.requestFocus();
+        detailTrailerBackdropContainer.setAlpha(0f);
+        detailTrailerBackdropContainer.setVisibility(View.VISIBLE);
+        detailTrailerBackdropContainer.addView(webView);
+        activeDetailTrailerWebView = webView;
+        webView.onResume();
+        webView.loadDataWithBaseURL(appOrigin, html, "text/html", "UTF-8", null);
     }
 
     @Override

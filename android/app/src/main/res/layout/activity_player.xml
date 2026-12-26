@@ -61,7 +61,7 @@
             android:nextFocusRight="@id/btnSkipIntroOutro" />
     </LinearLayout>
 
-    <!-- Minimalist Seek Delta HUD (Shown on D-Pad Left/Right without popping up player buttons) -->
+    <!-- Minimalist Luxury Cinema Seek Delta HUD (Shown on D-Pad Left/Right without popping up player buttons) -->
     <LinearLayout
         android:id="@+id/seekIndicatorContainer"
         android:layout_width="wrap_content"
@@ -69,21 +69,21 @@
         android:layout_centerInParent="true"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:background="@drawable/bg_stats_overlay"
+        android:background="@drawable/bg_detail_editorial_badge"
         android:paddingStart="22dp"
         android:paddingEnd="24dp"
         android:paddingTop="14dp"
         android:paddingBottom="14dp"
         android:visibility="gone"
-        android:elevation="14dp">
+        android:elevation="16dp">
 
         <ImageView
             android:id="@+id/imgSeekIndicator"
-            android:layout_width="26dp"
-            android:layout_height="26dp"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:src="@drawable/ic_player_forward"
-            app:tint="#00f076"
-            android:layout_marginEnd="12dp" />
+            app:tint="#e8c77b"
+            android:layout_marginEnd="14dp" />
 
         <LinearLayout
             android:layout_width="wrap_content"
@@ -94,48 +94,54 @@
                 android:id="@+id/txtSeekDelta"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:includeFontPadding="false"
                 android:text="+10s"
-                android:textColor="#f8fafc"
+                android:textColor="#f7f3eb"
                 android:textSize="20sp"
                 android:textStyle="bold"
+                android:letterSpacing="0.03"
                 android:fontFamily="@font/be_vietnam_pro" />
 
             <TextView
                 android:id="@+id/txtSeekTargetTime"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:includeFontPadding="false"
                 android:text="00:10"
-                android:textColor="#94a3b8"
-                android:textSize="12.5sp"
+                android:textColor="#c9c1b4"
+                android:textSize="12sp"
+                android:letterSpacing="0.04"
                 android:fontFamily="@font/be_vietnam_pro"
-                android:layout_marginTop="1dp" />
+                android:layout_marginTop="4dp" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Auto Skip Indicator Toast Notification -->
+    <!-- Custom Luxury Cinema Notice Overlay (Replaces Android TV OS System Toast) -->
     <TextView
         android:id="@+id/txtAutoSkipNotice"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
         android:layout_centerHorizontal="true"
-        android:layout_marginBottom="90dp"
-        android:background="@drawable/bg_header_clock"
+        android:layout_marginBottom="92dp"
+        android:background="@drawable/bg_detail_editorial_badge"
         android:text="Đã tự động bỏ qua Intro"
         android:drawableStart="@drawable/ic_bolt_sm"
-        android:drawablePadding="8dp"
-        android:drawableTint="#00f076"
-        android:gravity="center_vertical"
-        android:textColor="#00f076"
+        android:drawablePadding="9dp"
+        android:drawableTint="#e8c77b"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:textColor="#f7f3eb"
         android:textSize="13sp"
         android:textStyle="bold"
+        android:letterSpacing="0.03"
         android:fontFamily="@font/be_vietnam_pro"
         android:paddingStart="18dp"
         android:paddingEnd="18dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
         android:visibility="gone"
-        android:elevation="12dp" />
+        android:elevation="16dp" />
 
     <!-- Stats for Nerds / Streaming Speed & Buffer Percentage HUD (Top Left Overlay) -->
     <LinearLayout

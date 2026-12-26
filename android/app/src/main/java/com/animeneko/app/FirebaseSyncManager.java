@@ -89,6 +89,8 @@ public class FirebaseSyncManager {
             TextView txtEmail = accountView.findViewById(R.id.txtAccountEmail);
             TextView txtVersion = accountView.findViewById(R.id.txtAccountVersion);
             final TextView btnCheckUpdate = accountView.findViewById(R.id.btnAccountCheckUpdate);
+            final TextView btnToggleTrailer = accountView.findViewById(R.id.btnAccountToggleTrailer);
+            final TextView btnToggleSkipAds = accountView.findViewById(R.id.btnAccountToggleSkipAds);
             final TextView btnLogout = accountView.findViewById(R.id.btnAccountLogout);
             final TextView btnClose = accountView.findViewById(R.id.btnAccountClose);
 
@@ -115,6 +117,67 @@ public class FirebaseSyncManager {
                     public void onClick(View v) {
                         accountDialog.dismiss();
                         AppUpdateManager.checkForUpdates(activity, true);
+                    }
+                });
+            }
+            if (btnToggleTrailer != null) {
+                final SharedPreferences trailerPrefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                final boolean[] enabledRef = new boolean[]{ trailerPrefs.getBoolean("auto_play_trailer", true) };
+                final Runnable syncTrailerBtnUi = new Runnable() {
+                    @Override
+                    public void run() {
+                        boolean on = enabledRef[0];
+                        btnToggleTrailer.setText(on ? "Tự động phát Trailer: BẬT" : "Tự động phát Trailer: TẮT");
+                        btnToggleTrailer.setSelected(on);
+                        btnToggleTrailer.setTextColor(btnToggleTrailer.isFocused() ? 0xff0e0c09 : (on ? 0xffe8c77b : 0xff988f82));
+                    }
+                };
+                syncTrailerBtnUi.run();
+                btnToggleTrailer.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                    @Override
+                    public void onFocusChange(View v, boolean hasFocus) {
+                        v.animate().scaleX(hasFocus ? 1.04f : 1.0f).scaleY(hasFocus ? 1.04f : 1.0f).setDuration(150).start();
+                        syncTrailerBtnUi.run();
+                    }
+                });
+                btnToggleTrailer.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        enabledRef[0] = !enabledRef[0];
+                        trailerPrefs.edit().putBoolean("auto_play_trailer", enabledRef[0]).apply();
+                        syncTrailerBtnUi.run();
+                        Toast.makeText(activity,
+                                enabledRef[0] ? "Đã BẬT tự động phát Trailer" : "Đã TẮT tự động phát Trailer",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
+            if (btnToggleSkipAds != null) {
+                final SharedPreferences adsPrefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                final boolean[] adsEnabledRef = new boolean[]{ adsPrefs.getBoolean("auto_skip_hls_ads", true) };
+                final Runnable syncAdsBtnUi = new Runnable() {
+                    @Override
+                    public void run() {
+                        boolean on = adsEnabledRef[0];
+                        btnToggleSkipAds.setText(on ? "Tự động bỏ qua Quảng cáo: BẬT" : "Tự động bỏ qua Quảng cáo: TẮT");
+                        btnToggleSkipAds.setSelected(on);
+                        btnToggleSkipAds.setTextColor(btnToggleSkipAds.isFocused() ? 0xff0e0c09 : (on ? 0xffe8c77b : 0xff988f82));
+                    }
+                };
+                syncAdsBtnUi.run();
+                btnToggleSkipAds.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                    @Override
+                    public void onFocusChange(View v, boolean hasFocus) {
+                        v.animate().scaleX(hasFocus ? 1.04f : 1.0f).scaleY(hasFocus ? 1.04f : 1.0f).setDuration(150).start();
+                        syncAdsBtnUi.run();
+                    }
+                });
+                btnToggleSkipAds.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        adsEnabledRef[0] = !adsEnabledRef[0];
+                        adsPrefs.edit().putBoolean("auto_skip_hls_ads", adsEnabledRef[0]).apply();
+                        syncAdsBtnUi.run();
                     }
                 });
             }

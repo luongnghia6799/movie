@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private android.widget.ImageView imgHeroPoster, appSharpBackgroundImageView;
     private TextView btnHeroPlay;
     private android.graphics.Typeface appFont;
+    private android.graphics.Typeface displayFont;
     private TextView btnSleepTimer; // Kept as null to satisfy obsolete countdown updates
     private java.util.ArrayList<String> suggestionsList;
     private android.widget.ArrayAdapter<String> suggestionAdapter;
@@ -154,8 +155,10 @@ public class MainActivity extends Activity {
 
         try {
             appFont = androidx.core.content.res.ResourcesCompat.getFont(this, R.font.be_vietnam_pro);
+            displayFont = androidx.core.content.res.ResourcesCompat.getFont(this, R.font.cormorant_garamond_bold);
         } catch (Exception e) {
             appFont = null;
+            displayFont = null;
         }
 
         // Bind existing views
@@ -204,7 +207,11 @@ public class MainActivity extends Activity {
         btnHeroPlay = findViewById(R.id.btnHeroPlay);
 
         applyAppFont(heroBadge, true);
-        applyAppFont(heroTitle, true);
+        if (heroTitle != null && displayFont != null) {
+            heroTitle.setTypeface(displayFont, android.graphics.Typeface.BOLD);
+        } else {
+            applyAppFont(heroTitle, true);
+        }
         applyAppFont(heroDesc, false);
         applyAppFont(btnHeroPlay, true);
         if (btnHeroPlay != null) {
@@ -710,6 +717,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         cancelPendingTrailerPreview();
+        dismissMiniTrailerOverlay(false);
         clockHandler.removeCallbacks(clockRunnable);
         if (sleepCountdownRunnable != null) {
             sleepHandler.removeCallbacks(sleepCountdownRunnable);
@@ -743,10 +751,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         cancelPendingTrailerPreview();
-        if (activeTrailerPreviewDialog != null && activeTrailerPreviewDialog.isShowing()) {
-            try { activeTrailerPreviewDialog.dismiss(); } catch (Throwable ignored) {}
-        }
-        activeTrailerPreviewDialog = null;
+        dismissMiniTrailerOverlay(false);
         clockHandler.removeCallbacks(clockRunnable);
         backdropHandler.removeCallbacksAndMessages(null);
         marqueeHandler.removeCallbacksAndMessages(null);
@@ -918,11 +923,13 @@ public class MainActivity extends Activity {
     private Runnable pendingBackdropRunnable = null;
     private boolean isLowRamDevice = false;
 
-    // Auto-play YouTube trailer when dwelling on a focused movie poster for 5 seconds
+    // Auto-play mini YouTube trailer morphing from focused movie poster after 5 seconds
     private static final long POSTER_TRAILER_DWELL_MS = 5000L;
     private final android.os.Handler trailerPreviewHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable pendingTrailerRunnable = null;
-    private android.app.Dialog activeTrailerPreviewDialog = null;
+    private View activeMiniTrailerOverlay = null;
+    private android.webkit.WebView activeMiniTrailerWebView = null;
+    private View activeMiniTrailerCard = null;
     private final java.util.Map<String, String> trailerIdCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static class TrailerCardMeta {
@@ -1116,6 +1123,9 @@ public class MainActivity extends Activity {
             @Override
             public void onFocusChange(final View v, boolean hasFocus) {
                 cancelPendingTrailerPreview();
+                if (activeMiniTrailerOverlay != null && (!hasFocus || v != activeMiniTrailerCard)) {
+                    dismissMiniTrailerOverlay(true);
+                }
                 applyScale(v, cachedSheen, hasFocus);
                 if (cachedTitleTv != null) {
                     if (pendingMarqueeRunnable != null) {
@@ -1195,17 +1205,18 @@ public class MainActivity extends Activity {
     private void scheduleTrailerAutoPlay(final View focusedCard, final TrailerCardMeta meta) {
         cancelPendingTrailerPreview();
         if (focusedCard == null || meta == null) return;
+        if (!getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE).getBoolean("auto_play_trailer", true)) return;
         pendingTrailerRunnable = new Runnable() {
             @Override
             public void run() {
                 if (isFinishing() || isDestroyed() || !hasWindowFocus() || !focusedCard.isFocused()) return;
-                if (activeTrailerPreviewDialog != null && activeTrailerPreviewDialog.isShowing()) return;
+                if (activeMiniTrailerOverlay != null) return;
 
                 final String cacheKey = (meta.tmdbId > 0 ? ("tmdb:" + (meta.isTv ? "tv:" : "mv:") + meta.tmdbId) : (meta.source + ":" + meta.slug));
                 String cached = trailerIdCache.get(cacheKey);
                 if (cached != null) {
                     if (!cached.isEmpty()) {
-                        showAutoTrailerDialog(focusedCard, meta, cached);
+                        showMiniTrailerFromPoster(focusedCard, meta, cached);
                     }
                     return;
                 }
@@ -1222,8 +1233,8 @@ public class MainActivity extends Activity {
                                 public void run() {
                                     if (!isFinishing() && !isDestroyed() && hasWindowFocus()
                                             && focusedCard.isFocused()
-                                            && (activeTrailerPreviewDialog == null || !activeTrailerPreviewDialog.isShowing())) {
-                                        showAutoTrailerDialog(focusedCard, meta, ytId);
+                                            && activeMiniTrailerOverlay == null) {
+                                        showMiniTrailerFromPoster(focusedCard, meta, ytId);
                                     }
                                 }
                             });
@@ -1306,23 +1317,108 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showAutoTrailerDialog(final View sourceCard, final TrailerCardMeta meta, final String ytId) {
-        if (isFinishing() || isDestroyed() || ytId == null || ytId.isEmpty()) return;
+    private void dismissMiniTrailerOverlay(boolean animate) {
+        final View overlay = activeMiniTrailerOverlay;
+        final android.webkit.WebView wv = activeMiniTrailerWebView;
+        activeMiniTrailerOverlay = null;
+        activeMiniTrailerWebView = null;
+        activeMiniTrailerCard = null;
+        if (overlay == null) return;
 
-        final android.app.Dialog dialog = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
-        activeTrailerPreviewDialog = dialog;
+        final Runnable cleanup = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (rootMainLayout != null) {
+                        rootMainLayout.removeView(overlay);
+                    }
+                } catch (Throwable ignored) {}
+                try {
+                    if (wv != null) {
+                        wv.onPause();
+                        wv.loadUrl("about:blank");
+                        wv.destroy();
+                    }
+                } catch (Throwable ignored) {}
+            }
+        };
 
-        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.setBackgroundColor(0xff000000);
-        root.setLayoutParams(new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
+        if (animate) {
+            overlay.animate().cancel();
+            overlay.animate()
+                    .alpha(0f)
+                    .scaleX(0.92f)
+                    .scaleY(0.92f)
+                    .setDuration(160)
+                    .withEndAction(cleanup)
+                    .start();
+        } else {
+            cleanup.run();
+        }
+    }
+
+    private void showMiniTrailerFromPoster(final View sourceCard, final TrailerCardMeta meta, final String ytId) {
+        if (isFinishing() || isDestroyed() || rootMainLayout == null || sourceCard == null || ytId == null || ytId.isEmpty()) return;
+        dismissMiniTrailerOverlay(false);
+
+        final float d = getResources().getDisplayMetrics().density;
+        View anchor = sourceCard.findViewById(R.id.moviePoster);
+        if (anchor == null) anchor = sourceCard;
+
+        int[] anchorLoc = new int[2];
+        int[] rootLoc = new int[2];
+        anchor.getLocationInWindow(anchorLoc);
+        rootMainLayout.getLocationInWindow(rootLoc);
+
+        final int startX = anchorLoc[0] - rootLoc[0];
+        final int startY = anchorLoc[1] - rootLoc[1];
+        final int startW = Math.max(anchor.getWidth(), (int) (120 * d));
+        final int startH = Math.max(anchor.getHeight(), (int) (170 * d));
+
+        final int rootW = rootMainLayout.getWidth();
+        final int rootH = rootMainLayout.getHeight();
+        final int targetW = Math.min((int) (360 * d), (int) (rootW * 0.44f));
+        final int targetH = (int) Math.round(targetW * 9.0 / 16.0);
+
+        int margin = (int) (20 * d);
+        int leftSafe = (int) (88 * d); // keep clear of left sidebar
+        int centerX = startX + startW / 2;
+        int centerY = startY + startH / 2;
+        final int targetX = Math.max(leftSafe, Math.min(rootW - targetW - margin, centerX - targetW / 2));
+        final int targetY = Math.max(margin, Math.min(rootH - targetH - margin, centerY - targetH / 2));
+
+        final android.widget.FrameLayout cardFrame = new android.widget.FrameLayout(this);
+        cardFrame.setFocusable(false);
+        cardFrame.setFocusableInTouchMode(false);
+        cardFrame.setClickable(false);
+        cardFrame.setElevation(24 * d);
+
+        GradientDrawable frameBg = new GradientDrawable();
+        frameBg.setColor(0xff000000);
+        frameBg.setCornerRadius(12 * d);
+        cardFrame.setBackground(frameBg);
+        cardFrame.setClipToOutline(true);
 
         final android.webkit.WebView webView = new android.webkit.WebView(this);
         webView.setBackgroundColor(0xff000000);
+        webView.setFocusable(false);
+        webView.setFocusableInTouchMode(false);
+        webView.setClickable(false);
+        webView.setAlpha(0f);
         webView.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Clean movie image cover shown while YouTube buffers, hiding YouTube's title/share/logo chrome completely
+        final ImageView coverImg = new ImageView(this);
+        coverImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        coverImg.setBackgroundColor(0xff090b10);
+        coverImg.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        if (anchor instanceof ImageView && ((ImageView) anchor).getDrawable() != null) {
+            coverImg.setImageDrawable(((ImageView) anchor).getDrawable());
+        }
 
         android.webkit.WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
@@ -1330,129 +1426,94 @@ public class MainActivity extends Activity {
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setLoadWithOverviewMode(true);
         ws.setUseWideViewPort(true);
-        ws.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+        ws.setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         webView.setWebChromeClient(new android.webkit.WebChromeClient());
         webView.setWebViewClient(new android.webkit.WebViewClient());
+        webView.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface
+            public void onPlaying() {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (activeMiniTrailerOverlay == cardFrame) {
+                            webView.animate().alpha(1f).setDuration(300).start();
+                            coverImg.animate().alpha(0f).setDuration(320).withEndAction(new Runnable() {
+                                @Override
+                                public void run() {
+                                    coverImg.setVisibility(View.GONE);
+                                }
+                            }).start();
+                        }
+                    }
+                });
+            }
+        }, "TrailerBridge");
 
-        String embedUrl = "https://www.youtube.com/embed/" + ytId
-                + "?autoplay=1&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&controls=1&fs=0&enablejsapi=1";
+        // Official YT IFrame API with mute=1 for instant playback, unmuted once PLAYING,
+        // 155% overscan crop + reveal only after PLAYING so YouTube title/share/More videos/logo NEVER appear
+        String appOrigin = "https://" + getPackageName();
+        String safeYtId = ytId.replaceAll("[^A-Za-z0-9_-]", "");
         String html = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1.0'>"
                 + "<style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;}"
-                + "iframe{position:fixed;inset:0;width:100%;height:100%;border:0;}</style></head><body>"
-                + "<iframe src='" + embedUrl + "' allow='autoplay; encrypted-media; fullscreen' allowfullscreen></iframe>"
-                + "</body></html>";
-        webView.loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null);
-        root.addView(webView);
+                + "#wrap{position:fixed;inset:0;overflow:hidden;background:#000;}"
+                + "#player,iframe{position:absolute;top:50%;left:50%;width:155%;height:155%;transform:translate(-50%,-50%);border:0;pointer-events:none;}</style></head>"
+                + "<body><div id='wrap'><div id='player'></div></div>"
+                + "<script src='https://www.youtube.com/iframe_api'></script>"
+                + "<script>"
+                + "var revealed=false;"
+                + "function onYouTubeIframeAPIReady(){"
+                + "  new YT.Player('player',{"
+                + "    videoId:'" + safeYtId + "',"
+                + "    host:'https://www.youtube.com',"
+                + "    playerVars:{autoplay:1,mute:1,controls:0,disablekb:1,fs:0,rel:0,modestbranding:1,iv_load_policy:3,playsinline:1,loop:1,playlist:'" + safeYtId + "',origin:'" + appOrigin + "'},"
+                + "    events:{"
+                + "      onReady:function(e){try{e.target.mute();e.target.playVideo();}catch(err){}},"
+                + "      onStateChange:function(e){"
+                + "        if(e.data===1&&!revealed){"
+                + "          revealed=true;"
+                + "          try{e.target.unMute();e.target.setVolume(85);}catch(err){}"
+                + "          setTimeout(function(){try{TrailerBridge.onPlaying();}catch(err){}},450);"
+                + "        }"
+                + "      }"
+                + "    }"
+                + "  });"
+                + "}"
+                + "</script></body></html>";
+        webView.loadDataWithBaseURL(appOrigin, html, "text/html", "UTF-8", null);
+        cardFrame.addView(webView);
+        cardFrame.addView(coverImg);
 
-        float d = getResources().getDisplayMetrics().density;
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        topBar.setPadding((int) (24 * d), (int) (18 * d), (int) (24 * d), (int) (14 * d));
-        topBar.setBackgroundColor(0x9906080c);
-        android.widget.FrameLayout.LayoutParams topLp = new android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                android.view.Gravity.TOP);
-        root.addView(topBar, topLp);
+        // Start at exact poster bounds, then smoothly morph to 16:9 mini trailer
+        final RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(startW, startH);
+        lp.leftMargin = startX;
+        lp.topMargin = startY;
+        cardFrame.setAlpha(0f);
+        rootMainLayout.addView(cardFrame, lp);
 
-        TextView txtTitle = new TextView(this);
-        txtTitle.setText("Trailer • " + meta.name);
-        txtTitle.setTextColor(0xfff8fafc);
-        txtTitle.setTextSize(16f);
-        txtTitle.setSingleLine(true);
-        txtTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        applyAppFont(txtTitle, true);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        titleLp.setMarginEnd((int) (16 * d));
-        topBar.addView(txtTitle, titleLp);
+        activeMiniTrailerOverlay = cardFrame;
+        activeMiniTrailerWebView = webView;
+        activeMiniTrailerCard = sourceCard;
 
-        Button btnDetail = new Button(this);
-        btnDetail.setText("Xem chi tiết");
-        btnDetail.setAllCaps(false);
-        btnDetail.setTextColor(0xff06110b);
-        btnDetail.setTextSize(13f);
-        btnDetail.setBackgroundResource(R.drawable.btn_primary_gold);
-        btnDetail.setPadding((int) (18 * d), 0, (int) (18 * d), 0);
-        btnDetail.setFocusable(true);
-        applyAppFont(btnDetail, true);
-        LinearLayout.LayoutParams detLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (int) (38 * d));
-        detLp.setMarginEnd((int) (10 * d));
-        topBar.addView(btnDetail, detLp);
-
-        Button btnOpenYt = new Button(this);
-        btnOpenYt.setText("Mở YouTube");
-        btnOpenYt.setAllCaps(false);
-        btnOpenYt.setTextColor(0xfff8fafc);
-        btnOpenYt.setTextSize(13f);
-        btnOpenYt.setBackgroundResource(R.drawable.btn_secondary_dark);
-        btnOpenYt.setPadding((int) (16 * d), 0, (int) (16 * d), 0);
-        btnOpenYt.setFocusable(true);
-        applyAppFont(btnOpenYt, true);
-        LinearLayout.LayoutParams ytLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (int) (38 * d));
-        ytLp.setMarginEnd((int) (10 * d));
-        topBar.addView(btnOpenYt, ytLp);
-
-        Button btnClose = new Button(this);
-        btnClose.setText("Đóng");
-        btnClose.setAllCaps(false);
-        btnClose.setTextColor(0xfff8fafc);
-        btnClose.setTextSize(13f);
-        btnClose.setBackgroundResource(R.drawable.btn_secondary_dark);
-        btnClose.setPadding((int) (18 * d), 0, (int) (18 * d), 0);
-        btnClose.setFocusable(true);
-        applyAppFont(btnClose, true);
-        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (int) (38 * d));
-        topBar.addView(btnClose, closeLp);
-
-        btnDetail.setOnClickListener(new View.OnClickListener() {
+        android.animation.ValueAnimator morph = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        morph.setDuration(320);
+        morph.setInterpolator(FOCUS_INTERPOLATOR);
+        morph.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
             @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-                if (sourceCard != null) {
-                    sourceCard.performClick();
+            public void onAnimationUpdate(android.animation.ValueAnimator anim) {
+                if (activeMiniTrailerOverlay != cardFrame) {
+                    anim.cancel();
+                    return;
                 }
+                float f = (float) anim.getAnimatedValue();
+                lp.width = (int) (startW + (targetW - startW) * f);
+                lp.height = (int) (startH + (targetH - startH) * f);
+                lp.leftMargin = (int) (startX + (targetX - startX) * f);
+                lp.topMargin = (int) (startY + (targetY - startY) * f);
+                cardFrame.setAlpha(Math.min(1f, f * 1.4f));
+                cardFrame.setLayoutParams(lp);
             }
         });
-
-        btnOpenYt.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-                try {
-                    Intent ytIntent = new Intent(Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://www.youtube.com/watch?v=" + ytId));
-                    startActivity(ytIntent);
-                } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "Không tìm thấy ứng dụng YouTube trên TV", Toast.LENGTH_SHORT).show();
-                }
-            }
-        });
-
-        btnClose.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-            }
-        });
-
-        dialog.setContentView(root);
-        dialog.setCancelable(true);
-        dialog.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
-            @Override
-            public void onDismiss(android.content.DialogInterface dInterface) {
-                if (activeTrailerPreviewDialog == dialog) {
-                    activeTrailerPreviewDialog = null;
-                }
-                try {
-                    webView.onPause();
-                    webView.loadUrl("about:blank");
-                    webView.destroy();
-                } catch (Throwable ignored) {}
-            }
-        });
-        dialog.show();
-        btnDetail.requestFocus();
+        morph.start();
     }
 
     private static final android.view.animation.Interpolator FOCUS_INTERPOLATOR =
@@ -4174,6 +4235,10 @@ public class MainActivity extends Activity {
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (activeMiniTrailerOverlay != null) {
+                dismissMiniTrailerOverlay(true);
+                return true;
+            }
             if (seeAllLayout != null && seeAllLayout.getVisibility() == View.VISIBLE) {
                 switchTab("home");
                 if (btnTabHome != null) {

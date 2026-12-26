@@ -87,6 +87,38 @@
         android:background="@drawable/btn_primary_gold"
         android:focusable="true"
         android:clickable="true"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Toggle Auto-Play Trailer Setting -->
+    <TextView
+        android:id="@+id/btnAccountToggleTrailer"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:gravity="center"
+        android:text="Tự động phát Trailer: BẬT"
+        android:textColor="#e8c77b"
+        android:textSize="13.5sp"
+        android:textStyle="bold"
+        android:fontFamily="@font/be_vietnam_pro"
+        android:background="@drawable/btn_tab_background"
+        android:focusable="true"
+        android:clickable="true"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Toggle Auto-Skip HLS Ads Setting -->
+    <TextView
+        android:id="@+id/btnAccountToggleSkipAds"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:gravity="center"
+        android:text="Tự động bỏ qua Quảng cáo: BẬT"
+        android:textColor="#e8c77b"
+        android:textSize="13.5sp"
+        android:textStyle="bold"
+        android:fontFamily="@font/be_vietnam_pro"
+        android:background="@drawable/btn_tab_background"
+        android:focusable="true"
+        android:clickable="true"
         android:layout_marginBottom="12dp" />
 
     <!-- Secondary Row: Logout & Close -->
