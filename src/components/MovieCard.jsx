@@ -71,9 +71,10 @@ const MovieCard = ({ movie, onClick, onContextMenu }) => {
             <iframe
               key={`${trailerId}-${isTrailerMuted ? 'm' : 'u'}`}
               className="card-trailer-iframe"
-              src={`https://www.youtube.com/embed/${trailerId}?autoplay=1&mute=${isTrailerMuted ? 1 : 0}&controls=0&modestbranding=1&rel=0&playsinline=1&loop=1&playlist=${trailerId}`}
+              src={`https://www.youtube.com/embed/${trailerId}?autoplay=1&mute=${isTrailerMuted ? 1 : 0}&controls=0&modestbranding=1&rel=0&playsinline=1&loop=1&playlist=${trailerId}&origin=${encodeURIComponent(window.location.origin)}`}
               title={`Trailer ${movie.name}`}
-              allow="autoplay; encrypted-media"
+              allow="autoplay; encrypted-media; picture-in-picture"
+              referrerPolicy="strict-origin-when-cross-origin"
               tabIndex={-1}
             />
             <span className="card-trailer-badge">Trailer</span>
