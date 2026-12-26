@@ -104,6 +104,21 @@
 html {
   scroll-behavior: smooth;
   font-size: 16px;
+  min-height: 100%;
+  background-color: var(--bg-primary);
+  overflow-x: clip;
+  overscroll-behavior-y: none;
+}
+
+:root[data-theme='light'] {
+  background-color: #f4ebe0;
+  background-image:
+    radial-gradient(ellipse 85% 52% at 10% 0%, rgba(236, 196, 132, 0.38) 0%, transparent 62%),
+    radial-gradient(ellipse 75% 48% at 92% 12%, rgba(226, 173, 146, 0.3) 0%, transparent 58%),
+    radial-gradient(ellipse 70% 52% at 50% 55%, rgba(250, 235, 210, 0.36) 0%, transparent 65%),
+    radial-gradient(ellipse 80% 50% at 85% 98%, rgba(212, 168, 83, 0.24) 0%, transparent 60%),
+    linear-gradient(155deg, #fcf7ef 0%, #f3e6d3 44%, #eddcc5 78%, #f7ecdc 100%);
+  background-repeat: no-repeat;
 }
 
 body {
@@ -111,8 +126,9 @@ body {
   min-height: 100vh;
   font-family: var(--font-sans);
   color: var(--text-main);
-  background-color: var(--bg-primary);
-  overflow-x: hidden;
+  background-color: transparent;
+  overflow-x: clip;
+  overscroll-behavior-y: none;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -132,13 +148,7 @@ body::before {
 }
 
 :root[data-theme='light'] body {
-  background-color: #f4ebe0;
-  background-image:
-    radial-gradient(ellipse 85% 52% at 10% 0%, rgba(236, 196, 132, 0.38) 0%, transparent 62%),
-    radial-gradient(ellipse 75% 48% at 92% 12%, rgba(226, 173, 146, 0.3) 0%, transparent 58%),
-    radial-gradient(ellipse 70% 52% at 50% 55%, rgba(250, 235, 210, 0.36) 0%, transparent 65%),
-    radial-gradient(ellipse 80% 50% at 85% 98%, rgba(212, 168, 83, 0.24) 0%, transparent 60%),
-    linear-gradient(155deg, #fcf7ef 0%, #f3e6d3 44%, #eddcc5 78%, #f7ecdc 100%);
+  background: transparent;
 }
 
 :root[data-theme='light'] body::before {
@@ -277,7 +287,7 @@ button, input, select {
   flex: 1;
   width: 100%;
   min-width: 0;
-  padding-bottom: 5rem;
+  padding-bottom: 1.5rem;
 }
 
 /* Luxury Title-Card Splash Screen */
@@ -2322,7 +2332,7 @@ html.theme-switching *::after {
 .page-wrapper {
   max-width: var(--container-max);
   margin: 0 auto;
-  padding: calc(var(--header-height) + 2.75rem) var(--page-gutter) 3rem;
+  padding: calc(var(--header-height) + 2.75rem) var(--page-gutter) 1.5rem;
 }
 
 .page-header,
