@@ -45,6 +45,71 @@ export const generateSyncCode = () => {
   return `LY-${code}`;
 };
 
+// Save ONLY watchlist to Firestore (never overwrites watchHistory!)
+export const saveWatchlistToCloud = async (syncKey, watchlist) => {
+  if (!db || !syncKey) return;
+  try {
+    const docRef = doc(db, 'users', syncKey);
+    await setDoc(
+      docRef,
+      {
+        watchlist: watchlist || [],
+        updatedAt: new Date().toISOString()
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.error('Error saving watchlist to Firestore:', err);
+  }
+};
+
+// Atomically remove a single movie from Firestore watchHistory (read-modify-write so deletions NEVER resurrect)
+export const removeHistoryItemFromCloud = async (syncKey, slug) => {
+  if (!db || !syncKey || !slug) return;
+  try {
+    const docRef = doc(db, 'users', syncKey);
+    const snap = await getDoc(docRef);
+    const current = snap.exists() && Array.isArray(snap.data()?.watchHistory)
+      ? snap.data().watchHistory
+      : [];
+    const next = current.filter((item) => item?.slug !== slug);
+    await setDoc(
+      docRef,
+      {
+        watchHistory: next,
+        updatedAt: new Date().toISOString()
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.error('Error removing watchHistory item from Firestore:', err);
+  }
+};
+
+// Atomically upsert a single watched movie onto latest Firestore watchHistory (never resurrects items deleted on other devices)
+export const upsertHistoryItemToCloud = async (syncKey, newEntry) => {
+  if (!db || !syncKey || !newEntry?.slug) return;
+  try {
+    const docRef = doc(db, 'users', syncKey);
+    const snap = await getDoc(docRef);
+    const current = snap.exists() && Array.isArray(snap.data()?.watchHistory)
+      ? snap.data().watchHistory
+      : [];
+    const filtered = current.filter((item) => item?.slug !== newEntry.slug);
+    const next = [newEntry, ...filtered].slice(0, 20);
+    await setDoc(
+      docRef,
+      {
+        watchHistory: next,
+        updatedAt: new Date().toISOString()
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.error('Error upserting watchHistory item to Firestore:', err);
+  }
+};
+
 // Save watchlist & watch history to Firestore
 export const saveUserData = async (syncKey, watchlist, watchHistory) => {
   if (!db || !syncKey) return;

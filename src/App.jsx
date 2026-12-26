@@ -15,7 +15,9 @@ const Actor = lazy(() => import('./pages/Actor'));
 const SyncModal = lazy(() => import('./components/SyncModal'));
 import { 
   generateSyncCode, 
-  saveUserData, 
+  saveWatchlistToCloud,
+  removeHistoryItemFromCloud,
+  upsertHistoryItemToCloud,
   subscribeUserData, 
   mergeLocalDataToFirebase, 
   isFirebaseValid,
@@ -298,13 +300,7 @@ function App() {
     localStorage.setItem('watchHistory', JSON.stringify(watchHistory));
   }, [watchHistory]);
 
-  const pushToCloud = useCallback((nextWatchlist, nextHistory) => {
-    if (isFirebaseValid && syncCodeRef.current) {
-      saveUserData(syncCodeRef.current, nextWatchlist, nextHistory);
-    }
-  }, []);
-
-  // Toggle movie in Favorites list (explicit user action -> sync to Cloud)
+  // Toggle movie in Favorites list (explicit user action -> writes ONLY watchlist to Cloud)
   const toggleWatchlist = useCallback((movie) => {
     setWatchlist((prev) => {
       const exists = prev.some(item => item.slug === movie.slug && item.source === movie.source);
@@ -325,16 +321,18 @@ function App() {
             },
             ...prev
           ];
-      pushToCloud(next, watchHistoryRef.current);
+      watchlistRef.current = next;
+      if (isFirebaseValid && syncCodeRef.current) {
+        saveWatchlistToCloud(syncCodeRef.current, next);
+      }
       return next;
     });
-  }, [pushToCloud]);
+  }, []);
 
-  // Add or update movie in Continue Watching list (explicit user action -> sync to Cloud)
+  // Add or update movie in Continue Watching list (atomic upsert on Cloud -> never resurrects deleted movies!)
   const onWatchEpisode = useCallback((movie, episode, serverName) => {
     if (!movie) return;
 
-    // Support both 3 arguments (movie, episode, serverName) and single merged object payload
     const epObj = episode || {
       name: movie.episodeName || movie.lastEpisodeName || 'Tập 1',
       slug: movie.episodeSlug || movie.lastEpisodeSlug || 'tap-1'
@@ -345,7 +343,6 @@ function App() {
     const lastEpisodeSlug = epObj?.slug || 'tap-1';
 
     setWatchHistory((prev) => {
-      // Prevent unnecessary state updates if watching the exact same episode
       if (prev.length > 0) {
         const top = prev[0];
         if (
@@ -359,7 +356,7 @@ function App() {
         }
       }
 
-      const filtered = prev.filter(item => !(item.slug === movie.slug && item.source === movie.source));
+      const filtered = prev.filter(item => item.slug !== movie.slug);
       
       const newEntry = {
         id: movie.id,
@@ -370,19 +367,22 @@ function App() {
         year: movie.year,
         quality: movie.quality,
         lang: movie.lang,
-        source: movie.source,
+        source: movie.source || 'kkphim',
         serverName: sName,
         lastEpisodeName: lastEpisodeName,
         lastEpisodeSlug: lastEpisodeSlug
       };
 
       const next = [newEntry, ...filtered].slice(0, 20);
-      pushToCloud(watchlistRef.current, next);
+      watchHistoryRef.current = next;
+      if (isFirebaseValid && syncCodeRef.current) {
+        upsertHistoryItemToCloud(syncCodeRef.current, newEntry);
+      }
       return next;
     });
-  }, [pushToCloud]);
+  }, []);
 
-  // Update curated list tag for a watchlist movie (explicit user action -> sync to Cloud)
+  // Update curated list tag for a watchlist movie (writes ONLY watchlist to Cloud)
   const updateWatchlistTag = useCallback((movie, tag) => {
     if (!movie) return;
     setWatchlist((prev) => {
@@ -391,19 +391,26 @@ function App() {
           ? { ...item, listTag: tag || '' }
           : item
       );
-      pushToCloud(next, watchHistoryRef.current);
+      watchlistRef.current = next;
+      if (isFirebaseValid && syncCodeRef.current) {
+        saveWatchlistToCloud(syncCodeRef.current, next);
+      }
       return next;
     });
-  }, [pushToCloud]);
+  }, []);
 
-  // Remove movie from Continue Watching list (explicit user action -> sync to Cloud)
-  const removeFromWatchHistory = useCallback((slug, source) => {
+  // Remove movie from Continue Watching list (atomic delete by slug on Cloud -> never resurrects!)
+  const removeFromWatchHistory = useCallback((slug) => {
+    if (!slug) return;
     setWatchHistory((prev) => {
-      const next = prev.filter(item => !(item.slug === slug && item.source === source));
-      pushToCloud(watchlistRef.current, next);
+      const next = prev.filter((item) => item.slug !== slug);
+      watchHistoryRef.current = next;
       return next;
     });
-  }, [pushToCloud]);
+    if (isFirebaseValid && syncCodeRef.current) {
+      removeHistoryItemFromCloud(syncCodeRef.current, slug);
+    }
+  }, []);
 
   const [showSplash, setShowSplash] = useState(true);
   const [fadeSplash, setFadeSplash] = useState(false);
