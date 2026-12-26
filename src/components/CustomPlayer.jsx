@@ -20,7 +20,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Image as ImageIcon,
-  Hash
+  Hash,
+  Lock,
+  Unlock
 } from 'lucide-react';
 import { fetchSkipTimes, fetchShowEpisodesMap } from '../services/api';
 
@@ -78,6 +80,8 @@ const CustomPlayer = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isEpisodesOpen, setIsEpisodesOpen] = useState(false);
+  const [isLocked, setIsLocked] = useState(false);
+  const [showUnlockBtn, setShowUnlockBtn] = useState(false);
   const [shelfMode, setShelfMode] = useState(
     () => localStorage.getItem('player_ep_shelf_mode') || 'thumbnails'
   );
@@ -142,6 +146,8 @@ const CustomPlayer = ({
   const isPlayingRef = useRef(isPlaying);
   const isSettingsOpenRef = useRef(isSettingsOpen);
   const isEpisodesOpenRef = useRef(isEpisodesOpen);
+  const isLockedRef = useRef(isLocked);
+  const unlockTimerRef = useRef(null);
   const skipButtonKeyRef = useRef('');
   const hasAutoSkippedOpRef = useRef(false);
   const hasAutoSkippedRecapRef = useRef(false);
@@ -194,6 +200,44 @@ const CustomPlayer = ({
   useEffect(() => {
     isEpisodesOpenRef.current = isEpisodesOpen;
   }, [isEpisodesOpen]);
+
+  useEffect(() => {
+    isLockedRef.current = isLocked;
+  }, [isLocked]);
+
+  const showUnlockTemporarily = useCallback(() => {
+    setShowUnlockBtn(true);
+    if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current);
+    unlockTimerRef.current = setTimeout(() => {
+      setShowUnlockBtn(false);
+    }, 2600);
+  }, []);
+
+  const lockPlayer = useCallback(() => {
+    setIsLocked(true);
+    setIsSettingsOpen(false);
+    setIsEpisodesOpen(false);
+    setShowControls(false);
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    showUnlockTemporarily();
+  }, [showUnlockTemporarily]);
+
+  const unlockPlayer = useCallback(() => {
+    setIsLocked(false);
+    setShowUnlockBtn(false);
+    if (unlockTimerRef.current) {
+      clearTimeout(unlockTimerRef.current);
+      unlockTimerRef.current = null;
+    }
+    setShowControls(true);
+    requestAnimationFrame(syncProgressDOM);
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    hideTimerRef.current = setTimeout(() => {
+      if (isPlayingRef.current && !isSettingsOpenRef.current && !isEpisodesOpenRef.current) {
+        setShowControls(false);
+      }
+    }, 3500);
+  }, [syncProgressDOM]);
 
   const isAppleDevice =
     /iPad|iPhone|iPod|Macintosh/i.test(navigator.userAgent) ||
@@ -276,6 +320,7 @@ const CustomPlayer = ({
       if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
       if (doubleTapClearRef.current) clearTimeout(doubleTapClearRef.current);
       if (holdBoostTimerRef.current) clearTimeout(holdBoostTimerRef.current);
+      if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current);
     };
   }, []);
 
@@ -410,15 +455,17 @@ const CustomPlayer = ({
       const video = videoRef.current;
       if (!video) return;
 
+      if (isLockedRef.current) return;
+
       if (e.code === 'Space' || e.key.toLowerCase() === 'k') {
         e.preventDefault();
         togglePlay();
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        seekBy(10);
+        triggerDoubleTapSeek('right');
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        seekBy(-10);
+        triggerDoubleTapSeek('left');
       } else if (e.key.toLowerCase() === 'm') {
         e.preventDefault();
         toggleMute();
@@ -599,10 +646,11 @@ const CustomPlayer = ({
     doubleTapClearRef.current = setTimeout(() => {
       doubleTapAccRef.current = { side: null, seconds: 0 };
       setDoubleTapFeedback(null);
-    }, 650);
+    }, 750);
   };
 
   const handleSurfaceTouchStart = (e) => {
+    if (isLockedRef.current) return;
     if (e.touches.length !== 1) return;
     const touch = e.touches[0];
     const video = videoRef.current;
@@ -621,6 +669,7 @@ const CustomPlayer = ({
   };
 
   const handleSurfaceTouchMove = (e) => {
+    if (isLockedRef.current) return;
     const g = touchGestureRef.current;
     if (!g.active || e.touches.length !== 1) return;
     const touch = e.touches[0];
@@ -689,6 +738,10 @@ const CustomPlayer = ({
 
   const handleSurfaceTouchEnd = (e) => {
     lastTouchTimeRef.current = Date.now();
+    if (isLockedRef.current) {
+      showUnlockTemporarily();
+      return;
+    }
     const wasBoosting = endHoldBoost();
     const g = touchGestureRef.current;
     g.active = false;
@@ -744,17 +797,23 @@ const CustomPlayer = ({
 
   const handleSurfaceMouseDown = (e) => {
     if (Date.now() - lastTouchTimeRef.current < 650) return;
+    if (isLockedRef.current) return;
     if (e.button !== 0) return;
     startHoldBoost();
   };
 
   const handleSurfaceMouseUp = () => {
     if (Date.now() - lastTouchTimeRef.current < 650) return;
+    if (isLockedRef.current) return;
     endHoldBoost();
   };
 
   const handleSurfaceClick = () => {
     if (Date.now() - lastTouchTimeRef.current < 650) return;
+    if (isLockedRef.current) {
+      showUnlockTemporarily();
+      return;
+    }
     if (isBoostingRef.current) return;
     if (isSettingsOpen || isEpisodesOpen) {
       setIsSettingsOpen(false);
@@ -770,6 +829,7 @@ const CustomPlayer = ({
 
   const handleSurfaceDoubleClick = (e) => {
     if (Date.now() - lastTouchTimeRef.current < 650) return;
+    if (isLockedRef.current) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const relX = (e.clientX - rect.left) / rect.width;
     if (relX < 0.3) {
@@ -929,18 +989,23 @@ const CustomPlayer = ({
   // =========================================================================
   // ZERO-HEAT LUXURY CUSTOM PLAYER (Unmounts overlays on idle -> Direct Scanout)
   // =========================================================================
-  const controlsVisible = showControls || !isPlaying || isSettingsOpen || isEpisodesOpen;
+  const controlsVisible = !isLocked && (showControls || !isPlaying || isSettingsOpen || isEpisodesOpen);
 
   return (
     <div
       ref={containerRef}
-      className={`custom-player-container luxury-custom-mode ${controlsVisible ? 'controls-awake' : 'controls-idle'}`}
+      className={`custom-player-container luxury-custom-mode ${controlsVisible || (isLocked && showUnlockBtn) ? 'controls-awake' : 'controls-idle'}`}
       onMouseMove={() => {
         if (Date.now() - lastTouchTimeRef.current < 650) return;
+        if (isLockedRef.current) {
+          showUnlockTemporarily();
+          return;
+        }
         wakeControls();
       }}
       onMouseLeave={() => {
         if (Date.now() - lastTouchTimeRef.current < 650) return;
+        if (isLockedRef.current) return;
         if (isPlaying && !isSettingsOpen && !isEpisodesOpen) {
           setShowControls(false);
         }
@@ -1024,6 +1089,22 @@ const CustomPlayer = ({
           <span ref={gestureHudTextRef} className="luxury-gesture-hud-main" />
           <span ref={gestureHudSubRef} className="luxury-gesture-hud-sub" />
         </div>
+      )}
+
+      {/* Locked Screen Unlock Pill (only mounted briefly on tap/move while locked -> 0 GPU cost when idle) */}
+      {isLocked && showUnlockBtn && (
+        <button
+          type="button"
+          className="luxury-unlock-pill"
+          onClick={(e) => {
+            e.stopPropagation();
+            unlockPlayer();
+          }}
+          aria-label="Mở khóa màn hình trình phát"
+        >
+          <Unlock size={15} />
+          <span>Mở khóa</span>
+        </button>
       )}
 
       {/* Buffering spinner */}
@@ -1155,6 +1236,16 @@ const CustomPlayer = ({
               </div>
 
               <div className="luxury-controls-right">
+                <button
+                  type="button"
+                  className="luxury-ctrl-btn"
+                  onClick={lockPlayer}
+                  title="Khóa màn hình (chống chạm nhầm)"
+                  aria-label="Khóa màn hình"
+                >
+                  <Lock size={16} />
+                </button>
+
                 {hasNextEpisode && onNextEpisode && (
                   <button
                     type="button"
