@@ -161,12 +161,13 @@ body::before {
   border-color: rgba(154, 110, 32, 0.18);
 }
 
-:root[data-theme='light'] .top-navbar.scrolled {
+:root[data-theme='light'] .cinema-header.scrolled,
+:root[data-theme='light'] .cinema-header.solid {
   background: linear-gradient(
     90deg,
-    rgba(252, 246, 236, 0.92) 0%,
-    rgba(245, 234, 217, 0.92) 50%,
-    rgba(249, 239, 224, 0.92) 100%
+    rgba(252, 246, 236, 0.94) 0%,
+    rgba(245, 234, 217, 0.94) 50%,
+    rgba(249, 239, 224, 0.94) 100%
   );
   border-bottom-color: rgba(154, 110, 32, 0.18);
 }
@@ -377,7 +378,7 @@ button, input, select {
   padding: 0 var(--page-gutter);
   background: linear-gradient(to bottom, rgba(11, 10, 9, 0.85) 0%, rgba(11, 10, 9, 0.35) 70%, transparent 100%);
   border-bottom: 1px solid transparent;
-  transition: background-color 0.35s ease, border-color 0.35s ease, backdrop-filter 0.35s ease;
+  transition: background-color 0.3s ease, border-color 0.3s ease;
 }
 
 .cinema-header.scrolled,
@@ -5021,6 +5022,40 @@ body.is-watching-video::before {
   }
 }
 
+/* Fix iPadOS / iOS Home Screen PWA (standalone) WebKit navbar blur & safe-area overlap */
+@media (display-mode: standalone) {
+  .cinema-header,
+  .cinema-header.scrolled,
+  .cinema-header.solid,
+  :root[data-theme='light'] .cinema-header,
+  :root[data-theme='light'] .cinema-header:not(.scrolled):not(.solid),
+  .mobile-bottom-dock {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    transform: translateZ(0);
+    -webkit-transform: translateZ(0);
+  }
+
+  .cinema-header {
+    padding-top: env(safe-area-inset-top, 0px);
+    height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
+    background: rgba(11, 10, 9, 0.96) !important;
+    border-bottom-color: var(--border-color);
+  }
+
+  :root[data-theme='light'] .cinema-header {
+    background: rgba(246, 240, 230, 0.97) !important;
+  }
+
+  .mobile-bottom-dock {
+    background: rgba(11, 10, 9, 0.96) !important;
+  }
+
+  :root[data-theme='light'] .mobile-bottom-dock {
+    background: rgba(246, 240, 230, 0.97) !important;
+  }
+}
+
 .luxury-buffer-indicator {
   position: absolute;
   inset: 0;
@@ -6327,8 +6362,10 @@ body.is-watching-video::before {
   }
 
   /* Replace expensive GPU backdrop-filter readbacks with crisp high-opacity surfaces on iPad/mobile */
+  .cinema-header,
   .cinema-header.scrolled,
   .cinema-header.solid,
+  :root[data-theme='light'] .cinema-header:not(.scrolled):not(.solid),
   .mobile-bottom-dock,
   .metadata-card-premium.in-hero,
   .navbar-search-overlay,
@@ -6343,13 +6380,14 @@ body.is-watching-video::before {
   .cinema-header.scrolled,
   .cinema-header.solid,
   .mobile-bottom-dock {
-    background: rgba(11, 10, 9, 0.96);
+    background: rgba(11, 10, 9, 0.96) !important;
   }
 
+  :root[data-theme='light'] .cinema-header,
   :root[data-theme='light'] .cinema-header.scrolled,
   :root[data-theme='light'] .cinema-header.solid,
   :root[data-theme='light'] .mobile-bottom-dock {
-    background: rgba(246, 242, 234, 0.97);
+    background: rgba(246, 240, 230, 0.97) !important;
   }
 
   .metadata-card-premium.in-hero {
@@ -6434,11 +6472,9 @@ body.is-watching-video::before {
     bottom: 0;
     left: 0;
     right: 0;
-    height: 64px;
+    height: calc(64px + env(safe-area-inset-bottom, 0px));
     z-index: 1000;
     background: var(--glass-bg);
-    backdrop-filter: blur(22px);
-    -webkit-backdrop-filter: blur(22px);
     border-top: 1px solid var(--border-color);
     padding: 0 0.5rem env(safe-area-inset-bottom, 0px);
     align-items: center;
