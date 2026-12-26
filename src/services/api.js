@@ -974,16 +974,67 @@ const cleanSearchTitle = (raw = '') =>
     .replace(/\s+/g, ' ')
     .trim();
 
+const fetchJsonWithTimeout = async (url, options = {}, timeoutMs = 4500) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...options, signal: controller.signal });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 const resolveMalId = async (searchQuery, seasonNumber) => {
   const cacheKey = `${searchQuery.toLowerCase()}::s${seasonNumber}`;
   if (malIdCache.has(cacheKey)) return malIdCache.get(cacheKey);
 
   const queryTerm = seasonNumber > 1 ? `${searchQuery} Season ${seasonNumber}` : searchQuery;
+
+  // Fast primary: AniList GraphQL (returns idMal in ~150ms with high uptime)
+  try {
+    const gql = `query ($search: String) {
+      Page(perPage: 5) {
+        media(search: $search, type: ANIME, sort: POPULARITY_DESC) {
+          idMal
+          format
+          title { romaji english }
+        }
+      }
+    }`;
+    const aniData = await fetchJsonWithTimeout(
+      'https://graphql.anilist.co',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ query: gql, variables: { search: queryTerm } })
+      },
+      4000
+    );
+    const list = aniData?.data?.Page?.media || [];
+    const normalizedQuery = searchQuery.toLowerCase();
+    const matched =
+      list.find((m) => m.idMal && m.format === 'TV' && (
+        m.title?.english?.toLowerCase() === normalizedQuery ||
+        m.title?.romaji?.toLowerCase() === normalizedQuery
+      )) ||
+      list.find((m) => m.idMal && m.format === 'TV') ||
+      list.find((m) => m.idMal);
+    if (matched?.idMal) {
+      malIdCache.set(cacheKey, matched.idMal);
+      return matched.idMal;
+    }
+  } catch {
+    // fallback to Jikan below
+  }
+
+  // Fallback: Jikan with strict 4s timeout (never hangs the pipeline!)
   const fetchCandidates = async (term, onlyTv = true) => {
     const url = `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(term)}&limit=6${onlyTv ? '&type=tv' : ''}`;
-    const res = await fetch(url);
-    if (!res.ok) return [];
-    const json = await res.json();
+    const json = await fetchJsonWithTimeout(url, {}, 4000);
     return Array.isArray(json?.data) ? json.data : [];
   };
 
@@ -1022,9 +1073,9 @@ const resolveMalId = async (searchQuery, seasonNumber) => {
 };
 
 /**
- * Fetch verified Intro / Recap / Outro timestamps:
- * 1. AniSkip v2 (via Jikan / MyAnimeList) for Anime
- * 2. IntroDB /segments (via TVMaze -> IMDb) for TV series & dramas
+ * Fetch verified Intro / Recap / Outro timestamps IN PARALLEL (fast ~300ms, never blocked by slow APIs):
+ * - IntroDB /segments (via TVMaze -> IMDb) for TV series, Dramas & Anime
+ * - AniSkip v2 (via AniList/Jikan MAL ID) for Anime
  */
 export const fetchSkipTimes = async (title, originTitle, episodeName, durationSec = 0) => {
   const result = { op: null, recap: null, ed: null, source: null };
@@ -1039,24 +1090,50 @@ export const fetchSkipTimes = async (title, originTitle, episodeName, durationSe
   const cleanTitle = cleanSearchTitle(originTitle || title || '');
   if (!cleanTitle) return result;
 
-  // 1. AniSkip v2 (Anime)
-  try {
-    const malId = await resolveMalId(cleanTitle, seasonNumber);
-    if (malId) {
-      const fetchAniSkip = async (len) => {
-        const res = await fetch(
-          `https://api.aniskip.com/v2/skip-times/${malId}/${epNumber}?types=op&types=ed&types=mixed-op&types=mixed-ed&types=recap&episodeLength=${len}`
-        );
-        if (!res.ok) return null;
-        return res.json();
-      };
-
-      const roundedLen = durationSec > 60 ? Math.round(durationSec) : 0;
-      let aniskipData = await fetchAniSkip(roundedLen);
-      if ((!aniskipData || !aniskipData.found) && roundedLen > 0) {
-        aniskipData = await fetchAniSkip(0);
+  const fetchFromIntroDb = async () => {
+    const out = { op: null, recap: null, ed: null };
+    try {
+      const imdbId = await resolveImdbId(cleanTitle);
+      if (!imdbId) return out;
+      const data = await fetchJsonWithTimeout(
+        `https://api.introdb.app/segments?imdb_id=${encodeURIComponent(imdbId)}&season=${seasonNumber}&episode=${epNumber}`,
+        {},
+        4500
+      );
+      if (!data) return out;
+      if (data?.intro?.start_sec != null && data?.intro?.end_sec != null && data.intro.end_sec > data.intro.start_sec) {
+        out.op = { start: data.intro.start_sec, end: data.intro.end_sec };
       }
+      if (data?.recap?.start_sec != null && data?.recap?.end_sec != null && data.recap.end_sec > data.recap.start_sec) {
+        out.recap = { start: data.recap.start_sec, end: data.recap.end_sec };
+      }
+      if (data?.outro?.start_sec != null && data?.outro?.end_sec != null && data.outro.end_sec > data.outro.start_sec) {
+        out.ed = { start: data.outro.start_sec, end: data.outro.end_sec };
+      }
+    } catch {
+      // ignore
+    }
+    return out;
+  };
 
+  const fetchFromAniSkip = async () => {
+    const out = { op: null, recap: null, ed: null };
+    try {
+      const malId = await resolveMalId(cleanTitle, seasonNumber);
+      if (!malId) return out;
+      const roundedLen = durationSec > 60 ? Math.round(durationSec) : 0;
+      let aniskipData = await fetchJsonWithTimeout(
+        `https://api.aniskip.com/v2/skip-times/${malId}/${epNumber}?types=op&types=ed&types=mixed-op&types=mixed-ed&types=recap&episodeLength=${roundedLen}`,
+        {},
+        4500
+      );
+      if ((!aniskipData || !aniskipData.found) && roundedLen > 0) {
+        aniskipData = await fetchJsonWithTimeout(
+          `https://api.aniskip.com/v2/skip-times/${malId}/${epNumber}?types=op&types=ed&types=mixed-op&types=mixed-ed&types=recap&episodeLength=0`,
+          {},
+          4500
+        );
+      }
       if (aniskipData?.found && Array.isArray(aniskipData.results)) {
         for (const item of aniskipData.results) {
           const type = item.skipType?.toLowerCase();
@@ -1064,50 +1141,33 @@ export const fetchSkipTimes = async (title, originTitle, episodeName, durationSe
           const end = item.interval?.endTime;
           if (start == null || end == null || end <= start) continue;
 
-          if ((type === 'op' || type === 'mixed-op') && !result.op) {
-            result.op = { start, end };
-          } else if (type === 'recap' && !result.recap) {
-            result.recap = { start, end };
-          } else if ((type === 'ed' || type === 'mixed-ed') && !result.ed) {
-            result.ed = { start, end };
+          if ((type === 'op' || type === 'mixed-op') && !out.op) {
+            out.op = { start, end };
+          } else if (type === 'recap' && !out.recap) {
+            out.recap = { start, end };
+          } else if ((type === 'ed' || type === 'mixed-ed') && !out.ed) {
+            out.ed = { start, end };
           }
         }
-        if (result.op || result.recap || result.ed) {
-          result.source = 'AniSkip';
-          return result;
-        }
       }
+    } catch {
+      // ignore
     }
-  } catch (err) {
-    console.warn('[AniSkip] Skip times search error:', err);
-  }
+    return out;
+  };
 
-  // 2. IntroDB /segments (TV Series / Live-action / Global Anime fallback)
-  try {
-    const imdbId = await resolveImdbId(cleanTitle);
-    if (imdbId) {
-      const introRes = await fetch(
-        `https://api.introdb.app/segments?imdb_id=${encodeURIComponent(imdbId)}&season=${seasonNumber}&episode=${epNumber}`
-      );
-      if (introRes.ok) {
-        const data = await introRes.json();
-        if (data?.intro?.start_sec != null && data?.intro?.end_sec != null) {
-          result.op = { start: data.intro.start_sec, end: data.intro.end_sec };
-        }
-        if (data?.recap?.start_sec != null && data?.recap?.end_sec != null) {
-          result.recap = { start: data.recap.start_sec, end: data.recap.end_sec };
-        }
-        if (data?.outro?.start_sec != null && data?.outro?.end_sec != null) {
-          result.ed = { start: data.outro.start_sec, end: data.outro.end_sec };
-        }
-        if (result.op || result.recap || result.ed) {
-          result.source = 'IntroDB';
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('[IntroDB] Skip times search error:', err);
-  }
+  // Run BOTH in parallel with strict 4.5s timeouts and merge best verified segments
+  const [introDbRes, aniSkipRes] = await Promise.all([fetchFromIntroDb(), fetchFromAniSkip()]);
+
+  result.op = introDbRes.op || aniSkipRes.op;
+  result.recap = introDbRes.recap || aniSkipRes.recap;
+  result.ed = introDbRes.ed || aniSkipRes.ed;
+
+  const hasIntroDb = Boolean(introDbRes.op || introDbRes.recap || introDbRes.ed);
+  const hasAniSkip = Boolean(aniSkipRes.op || aniSkipRes.recap || aniSkipRes.ed);
+  if (hasIntroDb && hasAniSkip) result.source = 'IntroDB + AniSkip';
+  else if (hasIntroDb) result.source = 'IntroDB';
+  else if (hasAniSkip) result.source = 'AniSkip';
 
   return result;
 };

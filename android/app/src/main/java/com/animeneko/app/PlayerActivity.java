@@ -788,50 +788,9 @@ public class PlayerActivity extends Activity {
             @Override
             public void run() {
                 try {
-                    // 1. AniSkip v2 (Anime via Jikan MAL ID with scoring + episodeLength=0 fallback)
-                    if (currentMalId <= 0) {
-                        currentMalId = resolveMalIdSynced(cleanTitle, seasonNumber);
-                    }
-                    if (currentMalId > 0) {
-                        String aniskipResp = fetchAniSkipJson(currentMalId, episodeNum, durationSec);
-                        org.json.JSONObject aniskipJson = aniskipResp != null ? new org.json.JSONObject(aniskipResp) : null;
-                        if ((aniskipJson == null || !aniskipJson.optBoolean("found", false)) && durationSec > 0) {
-                            aniskipResp = fetchAniSkipJson(currentMalId, episodeNum, 0);
-                            aniskipJson = aniskipResp != null ? new org.json.JSONObject(aniskipResp) : null;
-                        }
-                        if (aniskipJson != null && aniskipJson.optBoolean("found", false)) {
-                            org.json.JSONArray results = aniskipJson.optJSONArray("results");
-                            if (results != null) {
-                                for (int i = 0; i < results.length(); i++) {
-                                    org.json.JSONObject res = results.optJSONObject(i);
-                                    if (res == null) continue;
-                                    String skipType = res.optString("skipType", "").toLowerCase();
-                                    org.json.JSONObject interval = res.optJSONObject("interval");
-                                    if (interval == null) continue;
-                                    double startSec = interval.optDouble("startTime", -1);
-                                    double endSec = interval.optDouble("endTime", -1);
-                                    if (startSec < 0 || endSec <= startSec) continue;
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
 
-                                    if (("op".equals(skipType) || "mixed-op".equals(skipType)) && opStartTimeMs < 0) {
-                                        opStartTimeMs = (long) (startSec * 1000);
-                                        opEndTimeMs = (long) (endSec * 1000);
-                                    } else if ("recap".equals(skipType) && recapStartTimeMs < 0) {
-                                        recapStartTimeMs = (long) (startSec * 1000);
-                                        recapEndTimeMs = (long) (endSec * 1000);
-                                    } else if (("ed".equals(skipType) || "mixed-ed".equals(skipType)) && edStartTimeMs < 0) {
-                                        edStartTimeMs = (long) (startSec * 1000);
-                                        edEndTimeMs = (long) (endSec * 1000);
-                                    }
-                                }
-                                if (opStartTimeMs >= 0 || recapStartTimeMs >= 0 || edStartTimeMs >= 0) {
-                                    skipSourceName = "AniSkip";
-                                    return;
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. IntroDB /segments (TV Series / Live-action / Global Anime fallback — synced with Web)
+                    // 1. IntroDB /segments FIRST (fast ~300ms via TVMaze -> IMDb; never blocked by slow Jikan!)
                     if (currentImdbId == null || currentImdbId.isEmpty()) {
                         currentImdbId = resolveImdbIdSynced(cleanTitle);
                     }
@@ -871,6 +830,54 @@ public class PlayerActivity extends Activity {
                             }
                             if (opStartTimeMs >= 0 || recapStartTimeMs >= 0 || edStartTimeMs >= 0) {
                                 skipSourceName = "IntroDB";
+                            }
+                        }
+                    }
+
+                    // 2. AniSkip v2 fallback/supplement (only if op, recap, or ed is still missing)
+                    if (opStartTimeMs < 0 || recapStartTimeMs < 0 || edStartTimeMs < 0) {
+                        if (currentMalId <= 0) {
+                            currentMalId = resolveMalIdSynced(cleanTitle, seasonNumber);
+                        }
+                        if (currentMalId > 0) {
+                            String aniskipResp = fetchAniSkipJson(currentMalId, episodeNum, durationSec);
+                            org.json.JSONObject aniskipJson = aniskipResp != null ? new org.json.JSONObject(aniskipResp) : null;
+                            if ((aniskipJson == null || !aniskipJson.optBoolean("found", false)) && durationSec > 0) {
+                                aniskipResp = fetchAniSkipJson(currentMalId, episodeNum, 0);
+                                aniskipJson = aniskipResp != null ? new org.json.JSONObject(aniskipResp) : null;
+                            }
+                            if (aniskipJson != null && aniskipJson.optBoolean("found", false)) {
+                                org.json.JSONArray results = aniskipJson.optJSONArray("results");
+                                if (results != null) {
+                                    boolean gotAniSkip = false;
+                                    for (int i = 0; i < results.length(); i++) {
+                                        org.json.JSONObject res = results.optJSONObject(i);
+                                        if (res == null) continue;
+                                        String skipType = res.optString("skipType", "").toLowerCase();
+                                        org.json.JSONObject interval = res.optJSONObject("interval");
+                                        if (interval == null) continue;
+                                        double startSec = interval.optDouble("startTime", -1);
+                                        double endSec = interval.optDouble("endTime", -1);
+                                        if (startSec < 0 || endSec <= startSec) continue;
+
+                                        if (("op".equals(skipType) || "mixed-op".equals(skipType)) && opStartTimeMs < 0) {
+                                            opStartTimeMs = (long) (startSec * 1000);
+                                            opEndTimeMs = (long) (endSec * 1000);
+                                            gotAniSkip = true;
+                                        } else if ("recap".equals(skipType) && recapStartTimeMs < 0) {
+                                            recapStartTimeMs = (long) (startSec * 1000);
+                                            recapEndTimeMs = (long) (endSec * 1000);
+                                            gotAniSkip = true;
+                                        } else if (("ed".equals(skipType) || "mixed-ed".equals(skipType)) && edStartTimeMs < 0) {
+                                            edStartTimeMs = (long) (startSec * 1000);
+                                            edEndTimeMs = (long) (endSec * 1000);
+                                            gotAniSkip = true;
+                                        }
+                                    }
+                                    if (gotAniSkip) {
+                                        skipSourceName = skipSourceName.isEmpty() ? "AniSkip" : "IntroDB + AniSkip";
+                                    }
+                                }
                             }
                         }
                     }

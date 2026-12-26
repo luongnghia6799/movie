@@ -330,6 +330,27 @@ const CustomPlayer = ({
     nextEpPreloadedRef.current = '';
   }, [src, currentEpisodeName, movieTitle, originTitle]);
 
+  // Fetch Intro / Recap / Outro timestamps immediately on episode load (never wait for slow HLS loadedmetadata!)
+  useEffect(() => {
+    if (!src || !movieTitle) return;
+    const fetchKey = `${src}::${currentEpisodeName}`;
+    if (skipFetchedForSrcRef.current === fetchKey) return;
+    skipFetchedForSrcRef.current = fetchKey;
+    let active = true;
+
+    fetchSkipTimes(movieTitle, originTitle, currentEpisodeName, 0)
+      .then((times) => {
+        if (active && skipFetchedForSrcRef.current === fetchKey) {
+          setSkipTimes(times);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [src, currentEpisodeName, movieTitle, originTitle]);
+
   // Dynamically inspect HLS .m3u8 once per episode to detect injected mid-roll ad discontinuity blocks
   useEffect(() => {
     if (!src) return;
