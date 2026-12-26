@@ -2104,6 +2104,18 @@ html.theme-switching *::after {
 .row-container-premium .movie-card-premium {
   flex: 0 0 198px;
   scroll-snap-align: start;
+  transition: flex-basis 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.row-container-premium .movie-card-premium.is-playing-trailer {
+  flex: 0 0 460px;
+}
+
+.row-container-premium .movie-card-premium.is-playing-trailer .card-image-wrapper {
+  height: 297px;
+  aspect-ratio: auto;
+  border-color: var(--accent-border);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
 }
 
 /* Editorial Poster Card */
@@ -4644,45 +4656,56 @@ body.is-watching-video::before {
   color: var(--accent);
 }
 
-/* Floating 16:9 Expanded Hover Trailer Card (Netflix-style, PC only, YouTube chrome cropped out) */
-.trailer-hover-card {
-  position: fixed;
-  z-index: 9500;
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--bg-elevated);
+/* In-Place Poster-to-16:9 Trailer Morph (NO duplicate mini card, YouTube chrome cropped out) */
+.movie-card-premium.is-playing-trailer {
+  position: relative;
+  z-index: 40;
+}
+
+/* In fixed grids, morph the poster itself outward to 16:9 without shifting neighboring rows */
+.grid-container .movie-card-premium.is-playing-trailer .card-image-wrapper {
+  overflow: visible;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.grid-container .movie-card-premium.is-playing-trailer .card-img-premium {
+  opacity: 0;
+}
+
+.grid-container .movie-card-premium.is-playing-trailer .card-trailer-in-place {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 175%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  transform: translate(-50%, -50%);
+  border-radius: 8px;
   border: 1px solid var(--accent-border);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
-  cursor: pointer;
-  transform-origin: center center;
-  animation: trailerCardExpand 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72);
+  animation: trailerCardExpand 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.card-trailer-in-place {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: #000;
+  overflow: hidden;
+  border-radius: inherit;
 }
 
 @keyframes trailerCardExpand {
   from {
-    opacity: 0;
-    transform: scale(0.86);
+    opacity: 0.4;
+    transform: translate(-50%, -50%) scale(0.84);
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: translate(-50%, -50%) scale(1);
   }
-}
-
-.trailer-hover-video-box {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  background: #000;
-  overflow: hidden;
-}
-
-.trailer-hover-poster-bg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 /* Overscan crop hides YouTube's top title bar & bottom "More videos" / logo chrome completely */
@@ -4706,61 +4729,9 @@ body.is-watching-video::before {
 .trailer-hover-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgba(11, 10, 9, 0.55) 0%, transparent 40%);
+  background: linear-gradient(to top, rgba(11, 10, 9, 0.5) 0%, transparent 38%);
   pointer-events: none;
   z-index: 4;
-}
-
-.trailer-hover-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.7rem 0.85rem;
-  background: var(--bg-elevated);
-}
-
-.trailer-hover-info {
-  min-width: 0;
-}
-
-.trailer-hover-title {
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: var(--text-main);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.trailer-hover-meta {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.72rem;
-  color: var(--text-muted);
-  margin-top: 0.15rem;
-}
-
-.trailer-hover-q {
-  padding: 0.08rem 0.36rem;
-  border-radius: 3px;
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
-  font-size: 0.62rem;
-  font-weight: 700;
-}
-
-.trailer-hover-play-pill {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: var(--brand-gradient);
-  color: var(--text-on-accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
 }
 
 .card-trailer-badge {
