@@ -104,9 +104,9 @@ const CustomPlayer = ({
     });
   };
 
-  // Load cached TVMaze thumbnails only when shelf is opened in thumbnails mode
+  // Load cached TVMaze episode titles/thumbnails once per show (cached in api.js -> 0 extra network cost)
   useEffect(() => {
-    if (!isEpisodesOpen || shelfMode !== 'thumbnails' || !movieTitle) return;
+    if (!movieTitle || playerMode !== 'custom') return;
     let active = true;
     fetchShowEpisodesMap({
       title: movieTitle,
@@ -119,7 +119,7 @@ const CustomPlayer = ({
     return () => {
       active = false;
     };
-  }, [isEpisodesOpen, shelfMode, movieTitle, originTitle, movieYear, isAnime]);
+  }, [playerMode, movieTitle, originTitle, movieYear, isAnime]);
 
   // Auto-center active episode in horizontal shelf when opened
   useEffect(() => {
@@ -990,6 +990,13 @@ const CustomPlayer = ({
   // ZERO-HEAT LUXURY CUSTOM PLAYER (Unmounts overlays on idle -> Direct Scanout)
   // =========================================================================
   const controlsVisible = !isLocked && (showControls || !isPlaying || isSettingsOpen || isEpisodesOpen);
+  const currentEpNumMatch = currentEpisodeName?.match(/\d+/);
+  const currentEpNum = currentEpNumMatch
+    ? parseInt(currentEpNumMatch[0], 10)
+    : activeEpisodeIdx >= 0
+      ? activeEpisodeIdx + 1
+      : null;
+  const currentEpTitle = currentEpNum ? shelfEpisodesMap[currentEpNum]?.title : '';
 
   return (
     <div
@@ -1122,7 +1129,15 @@ const CustomPlayer = ({
             <div className="luxury-player-heading">
               <div className="luxury-player-title">{movieTitle}</div>
               {currentEpisodeName && (
-                <div className="luxury-player-ep">{currentEpisodeName}</div>
+                <div className="luxury-player-ep">
+                  <span className="luxury-player-ep-num">{currentEpisodeName}</span>
+                  {currentEpTitle && (
+                    <>
+                      <span className="luxury-player-ep-sep">·</span>
+                      <span className="luxury-player-ep-subtitle">{currentEpTitle}</span>
+                    </>
+                  )}
+                </div>
               )}
             </div>
 

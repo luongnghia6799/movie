@@ -625,6 +625,16 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
         </div>
       ) : (
         <div className="detail-page-container">
+          {/* Full-page cinematic blurred poster ambient backdrop (PC only — disabled on iPad/touch for zero heat) */}
+          {(details.posterUrl || details.thumbUrl) && (
+            <div className="detail-ambient-backdrop" aria-hidden="true">
+              <div
+                className="detail-ambient-poster-img"
+                style={{ backgroundImage: `url(${details.posterUrl || details.thumbUrl})` }}
+              />
+              <div className="detail-ambient-vignette" />
+            </div>
+          )}
           
           {/* Immersive Video Player OR Cinematic Poster Hero Header */}
           {activeEpisodeIdx !== -1 && details.servers[activeServerIdx]?.episodes[activeEpisodeIdx] ? (

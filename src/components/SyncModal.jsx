@@ -1,15 +1,29 @@
 import React, { useState } from 'react';
-import { QrCode, Copy, Check, X, Cloud, Info, User, LogOut, Key, Mail } from 'lucide-react';
-import { 
-  isFirebaseValid, 
+import {
+  QrCode,
+  Copy,
+  Check,
+  X,
+  Cloud,
+  Info,
+  User,
+  LogOut,
+  Key,
+  Mail,
+  ShieldCheck,
+  Link2
+} from 'lucide-react';
+import {
+  isFirebaseValid,
   mergeLocalDataToFirebase,
   loginWithEmail,
   registerWithEmail,
   logout
 } from '../services/firebase';
 
-const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser, onClose }) => {
-  const [copied, setCopied] = useState(false);
+const SyncModal = ({ watchlist = [], watchHistory = [], syncCode, setSyncCode, currentUser, onClose }) => {
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
   const [pasteData, setPasteData] = useState('');
   const [importStatus, setImportStatus] = useState('');
 
@@ -21,7 +35,6 @@ const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
 
-  // Encode watchlist and watch history to Base64 (legacy fallback) or return Sync Code link
   const generateSyncLink = () => {
     if (isFirebaseValid && syncCode) {
       return `${window.location.origin}?sync=${syncCode}`;
@@ -30,7 +43,7 @@ const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser
     try {
       const data = {
         watchlist,
-        watchHistory: watchHistory.map(h => ({
+        watchHistory: watchHistory.map((h) => ({
           id: h.id,
           name: h.name,
           slug: h.slug,
@@ -45,12 +58,14 @@ const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser
           lastEpisodeSlug: h.lastEpisodeSlug
         }))
       };
-      
+
       const jsonStr = JSON.stringify(data);
-      const base64 = btoa(encodeURIComponent(jsonStr).replace(/%([0-9A-F]{2})/g, function(match, p1) {
-        return String.fromCharCode('0x' + p1);
-      }));
-      
+      const base64 = btoa(
+        encodeURIComponent(jsonStr).replace(/%([0-9A-F]{2})/g, function (match, p1) {
+          return String.fromCharCode('0x' + p1);
+        })
+      );
+
       return `${window.location.origin}?sync=${base64}`;
     } catch (err) {
       console.error(err);
@@ -59,12 +74,19 @@ const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser
   };
 
   const syncUrl = generateSyncLink();
-  const qrCodeApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(syncUrl)}&color=050b08&bgcolor=ffffff`;
+  const qrCodeApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(syncUrl)}&color=171411&bgcolor=ffffff`;
 
-  const handleCopy = () => {
+  const handleCopyLink = () => {
     navigator.clipboard.writeText(syncUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1800);
+  };
+
+  const handleCopyCode = () => {
+    if (!syncCode) return;
+    navigator.clipboard.writeText(syncCode);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 1800);
   };
 
   const handleImport = async (e) => {
@@ -73,8 +95,11 @@ const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser
 
     const inputData = pasteData.trim();
 
-    // Support Firebase Sync Code input
-    if (inputData.startsWith('LY-') || inputData.includes('?sync=LY-') || (isFirebaseValid && inputData.length === 28)) {
+    if (
+      inputData.startsWith('LY-') ||
+      inputData.includes('?sync=LY-') ||
+      (isFirebaseValid && inputData.length === 28)
+    ) {
       let code = inputData;
       if (inputData.includes('?sync=')) {
         code = inputData.split('?sync=')[1];
@@ -96,30 +121,34 @@ const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser
           setImportStatus('error');
         }
       } else {
-        alert("Không thể đồng bộ qua Cloud do Firebase chưa được cấu hình.");
+        alert('Không thể đồng bộ qua Cloud do Firebase chưa được cấu hình.');
         setImportStatus('error');
       }
       return;
     }
 
-    // Legacy Base64 manual import
     try {
       let base64String = inputData;
       if (base64String.includes('?sync=')) {
         base64String = base64String.split('?sync=')[1];
       }
 
-      const decodedStr = decodeURIComponent(atob(base64String).split('').map(function(c) {
-        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-      }).join(''));
+      const decodedStr = decodeURIComponent(
+        atob(base64String)
+          .split('')
+          .map(function (c) {
+            return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+          })
+          .join('')
+      );
 
       const parsed = JSON.parse(decodedStr);
       if (parsed.watchlist || parsed.watchHistory) {
         if (parsed.watchlist) {
           const currentWatchlist = JSON.parse(localStorage.getItem('watchlist') || '[]');
           const merged = [...parsed.watchlist];
-          currentWatchlist.forEach(item => {
-            if (!merged.some(m => m.slug === item.slug && m.source === item.source)) {
+          currentWatchlist.forEach((item) => {
+            if (!merged.some((m) => m.slug === item.slug && m.source === item.source)) {
               merged.push(item);
             }
           });
@@ -129,8 +158,8 @@ const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser
         if (parsed.watchHistory) {
           const currentHistory = JSON.parse(localStorage.getItem('watchHistory') || '[]');
           const merged = [...parsed.watchHistory];
-          currentHistory.forEach(item => {
-            if (!merged.some(m => m.slug === item.slug && m.source === item.source)) {
+          currentHistory.forEach((item) => {
+            if (!merged.some((m) => m.slug === item.slug && m.source === item.source)) {
               merged.push(item);
             }
           });
@@ -169,7 +198,7 @@ const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser
       setTimeout(() => {
         setImportStatus('');
         setActiveTab('code');
-      }, 1500);
+      }, 1400);
     } catch (err) {
       console.error(err);
       if (err.code === 'auth/email-already-in-use') {
@@ -189,274 +218,287 @@ const SyncModal = ({ watchlist, watchHistory, syncCode, setSyncCode, currentUser
   };
 
   const handleLogout = async () => {
-    if (window.confirm("Bạn có chắc chắn muốn đăng xuất tài khoản?")) {
+    if (window.confirm('Bạn có chắc chắn muốn đăng xuất tài khoản?')) {
       try {
         await logout();
         localStorage.removeItem('syncCode');
         window.location.reload();
       } catch (err) {
-        console.error("Logout failed:", err);
+        console.error('Logout failed:', err);
       }
     }
   };
 
-  return (
-    <div className="modal-overlay" style={{ alignItems: 'center' }}>
-      <div className="modal-content" style={{ maxWidth: '500px', padding: '2rem' }}>
-        <button className="modal-close" onClick={onClose}>
-          <X size={20} />
-        </button>
+  const userInitial = currentUser?.email ? currentUser.email.charAt(0).toUpperCase() : 'U';
 
-        <div className="sync-header">
-          <h2 className="sync-title">
-            {isFirebaseValid ? <Cloud size={22} /> : <QrCode size={22} />}
-            Đồng bộ thiết bị
-          </h2>
-          <p className="sync-subtitle">
-            {isFirebaseValid 
-              ? 'Tự động đồng bộ thời gian thực tiến trình xem và yêu thích qua Cloud.'
-              : 'Đồng bộ hóa danh sách yêu thích và tiến trình xem tiếp sang thiết bị khác của bạn.'}
-          </p>
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div
+        className="modal-content sync-modal-luxury"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Compact Header */}
+        <div className="sync-luxury-head">
+          <div className="sync-luxury-head-left">
+            <div className="sync-luxury-icon-badge">
+              {isFirebaseValid ? <Cloud size={18} /> : <QrCode size={18} />}
+            </div>
+            <div>
+              <h2 className="sync-luxury-title">Đồng bộ thiết bị</h2>
+              <p className="sync-luxury-sub">
+                {isFirebaseValid
+                  ? 'Đồng bộ thời gian thực tiến trình xem & yêu thích'
+                  : 'Chuyển nhanh danh sách xem sang thiết bị khác'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="sync-luxury-close"
+            onClick={onClose}
+            aria-label="Đóng"
+          >
+            <X size={17} />
+          </button>
         </div>
 
-        {/* Tab Selection */}
+        {/* Sleek Segmented Switcher */}
         {isFirebaseValid && (
-          <div className="sync-tabs">
-            <button 
+          <div className="sync-luxury-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'code'}
               onClick={() => setActiveTab('code')}
-              className={`sync-tab-btn ${activeTab === 'code' ? 'active' : ''}`}
+              className={`sync-luxury-tab ${activeTab === 'code' ? 'active' : ''}`}
             >
-              <QrCode size={15} /> Mã đồng bộ & QR
+              <QrCode size={14} />
+              <span>Mã & QR</span>
             </button>
-            <button 
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'auth'}
               onClick={() => setActiveTab('auth')}
-              className={`sync-tab-btn ${activeTab === 'auth' ? 'active' : ''}`}
+              className={`sync-luxury-tab ${activeTab === 'auth' ? 'active' : ''}`}
             >
-              <User size={15} /> {currentUser ? 'Tài khoản' : 'Đăng nhập / Đăng ký'}
+              <User size={14} />
+              <span>{currentUser ? 'Tài khoản' : 'Đăng nhập'}</span>
             </button>
           </div>
         )}
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
-          
-          {activeTab === 'code' ? (
-            <>
-              {/* Firebase Active Mode Status */}
-              {isFirebaseValid ? (
-                <div className="sync-status-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '0.78rem', fontWeight: 'bold', color: 'var(--brand-green)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      ● Cloud Sync Đang Hoạt Động {currentUser && '(Đã liên kết account)'}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
-                    <div>
-                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block' }}>MÃ ĐỒNG BỘ CỦA BẠN</span>
-                      <span style={{ fontSize: '1.15rem', fontWeight: '800', letterSpacing: '1px', color: 'var(--text-main)' }}>
-                        {currentUser ? `${syncCode.substring(0, 10)}... (Đã khoá)` : syncCode}
-                      </span>
-                    </div>
-                    {!currentUser && (
-                      <button 
-                        onClick={() => {
-                          navigator.clipboard.writeText(syncCode);
-                          alert('Đã sao chép mã đồng bộ!');
-                        }}
-                        className="btn btn-secondary" 
-                        style={{ padding: '0.4rem 0.8rem', fontSize: '0.75rem', borderRadius: '6px' }}
-                      >
-                        Sao chép mã
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div style={{ background: 'rgba(255,165,0,0.05)', border: '1px solid rgba(255,165,0,0.15)', borderRadius: '12px', padding: '0.8rem 1rem', display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
-                  <Info size={16} style={{ color: 'orange', flexShrink: 0, marginTop: '2px' }} />
-                  <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>
-                    Bạn đang chạy chế độ <strong>Local Sync (Ngoại tuyến)</strong>. Để đồng bộ tự động, vui lòng thêm config Firebase vào file <code>.env</code>.
-                  </p>
-                </div>
-              )}
-
-              {/* QR Code Section */}
-              <div className="sync-qr-card">
-                <span style={{ fontSize: '0.72rem', fontWeight: '600', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.16em' }}>
-                  Quét mã QR từ điện thoại
-                </span>
-                <div style={{ background: '#ffffff', padding: '10px', borderRadius: '6px', border: '1px solid var(--accent-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '160px', height: '160px' }}>
-                  <img 
-                    src={qrCodeApiUrl} 
-                    alt="Sync QR Code" 
-                    style={{ width: '140px', height: '140px', borderRadius: '4px' }}
+        {/* Tab 1: Compact Bento QR + Code + Link */}
+        {activeTab === 'code' ? (
+          <div className="sync-luxury-body">
+            <div className="sync-bento-grid">
+              {/* Left: Framed QR Tile */}
+              <div className="sync-qr-tile">
+                <div className="sync-qr-frame">
+                  <img
+                    src={qrCodeApiUrl}
+                    alt="Sync QR Code"
                     onError={(e) => {
                       e.target.style.display = 'none';
                     }}
                   />
                 </div>
-                <p style={{ fontSize: '0.73rem', color: 'var(--text-muted)', textAlign: 'center', margin: 0 }}>
-                  Quét mã này để tự động mở website trên thiết bị khác và đồng bộ liên kết ngay lập tức.
-                </p>
+                <span className="sync-qr-caption">Quét bằng điện thoại / iPad</span>
               </div>
 
-              {/* Copy Link Section */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: '700', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                  Hoặc gửi liên kết đồng bộ
-                </span>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <input 
-                    type="text" 
-                    value={syncUrl} 
-                    readOnly 
-                    style={{ flexGrow: '1', background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--glass-border)', color: 'var(--text-muted)', padding: '0.6rem 1rem', borderRadius: '6px', fontSize: '0.8rem', outline: 'none' }}
-                  />
-                  <button 
-                    onClick={handleCopy} 
-                    className="btn btn-primary" 
-                    style={{ padding: '0.6rem 1.2rem', borderRadius: '6px', flexShrink: '0' }}
-                  >
-                    {copied ? <Check size={16} /> : <Copy size={16} />}
-                  </button>
-                </div>
-              </div>
-
-              {/* Import Code Section */}
-              <form onSubmit={handleImport} style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: '700', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                  Nhập mã đồng bộ từ thiết bị khác
-                </span>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <input 
-                    type="text" 
-                    placeholder={isFirebaseValid ? "Dán mã đồng bộ (LY-XXXXX) hoặc link..." : "Dán link đồng bộ Base64 vào đây..."} 
-                    value={pasteData}
-                    onChange={(e) => {
-                      setPasteData(e.target.value);
-                      setImportStatus('');
-                    }}
-                    disabled={importStatus === 'loading'}
-                    style={{ flexGrow: '1', background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--glass-border)', color: 'var(--text-main)', padding: '0.6rem 1rem', borderRadius: '6px', fontSize: '0.8rem', outline: 'none' }}
-                  />
-                  <button 
-                    type="submit" 
-                    className="btn btn-secondary" 
-                    disabled={importStatus === 'loading'}
-                    style={{ padding: '0.6rem 1.2rem', borderRadius: '6px', flexShrink: '0', minWidth: '85px' }}
-                  >
-                    {importStatus === 'loading' ? 'Đang xử lý...' : 'Đồng bộ'}
-                  </button>
-                </div>
-                {importStatus === 'success' && (
-                  <p style={{ color: 'var(--brand-green)', fontSize: '0.8rem', fontWeight: '700', textAlign: 'center', marginTop: '0.4rem' }}>
-                    ✓ Đồng bộ thành công! Đang tải lại trang...
-                  </p>
-                )}
-                {importStatus === 'error' && (
-                  <p style={{ color: '#ef4444', fontSize: '0.8rem', fontWeight: '700', textAlign: 'center', marginTop: '0.4rem' }}>
-                    ✗ Mã đồng bộ hoặc liên kết không hợp lệ. Vui lòng thử lại.
-                  </p>
-                )}
-              </form>
-            </>
-          ) : (
-            /* Auth Tab Panel */
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              {currentUser ? (
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.2rem', padding: '1.5rem', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--glass-border)', borderRadius: '12px' }}>
-                  <div style={{ width: '50px', height: '50px', borderRadius: '50%', background: 'rgba(0, 240, 118, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--brand-green)' }}>
-                    <User size={24} />
-                  </div>
-                  <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>ĐANG ĐĂNG NHẬP VỚI</div>
-                    <div style={{ fontSize: '1.05rem', fontWeight: 'bold', color: 'var(--text-main)', marginTop: '0.2rem' }}>{currentUser.email}</div>
-                  </div>
-                  <p style={{ fontSize: '0.78rem', color: 'var(--brand-green)', textAlign: 'center', margin: 0 }}>
-                    ✓ Dữ liệu tiến trình của bạn đã được liên kết và bảo vệ an toàn trên Cloud.
-                  </p>
-                  <button 
-                    onClick={handleLogout}
-                    className="btn btn-secondary" 
-                    style={{ padding: '0.6rem 1.5rem', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.2)', width: '100%', justifyContent: 'center', fontWeight: 'bold' }}
-                  >
-                    <LogOut size={16} /> Đăng xuất tài khoản
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleAuthSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                  <h3 style={{ fontSize: '1rem', fontWeight: 'bold', color: 'var(--text-main)', margin: 0, textAlign: 'center' }}>
-                    {authMode === 'login' ? 'ĐĂNG NHẬP CLOUD SYNC' : 'ĐĂNG KÝ TÀI KHOẢN CLOUD'}
-                  </h3>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                    <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Email</span>
-                    <div style={{ position: 'relative' }}>
-                      <Mail size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dark)' }} />
-                      <input 
-                        type="email" 
-                        required
-                        placeholder="ten_cua_ban@example.com" 
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        style={{ width: '100%', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--glass-border)', borderRadius: '6px', padding: '0.6rem 1rem 0.6rem 2.2rem', color: 'var(--text-main)', fontSize: '0.82rem', outline: 'none' }}
-                      />
+              {/* Right: Status + Code + Link */}
+              <div className="sync-info-col">
+                {isFirebaseValid ? (
+                  <div className="sync-code-box">
+                    <div className="sync-live-pill">
+                      <span className="sync-live-dot" />
+                      <span>Cloud Sync {currentUser ? '· Đã liên kết' : '· Hoạt động'}</span>
+                    </div>
+                    <div className="sync-code-row">
+                      <div className="sync-code-meta">
+                        <span className="sync-field-label">MÃ ĐỒNG BỘ</span>
+                        <span className="sync-code-value">
+                          {currentUser ? `${syncCode.substring(0, 10)}···` : syncCode}
+                        </span>
+                      </div>
+                      {!currentUser && (
+                        <button
+                          type="button"
+                          onClick={handleCopyCode}
+                          className="sync-icon-copy-btn"
+                          title="Sao chép mã"
+                        >
+                          {copiedCode ? <Check size={14} /> : <Copy size={14} />}
+                        </button>
+                      )}
                     </div>
                   </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                    <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Mật khẩu</span>
-                    <div style={{ position: 'relative' }}>
-                      <Key size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dark)' }} />
-                      <input 
-                        type="password" 
-                        required
-                        placeholder="••••••••" 
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        style={{ width: '100%', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--glass-border)', borderRadius: '6px', padding: '0.6rem 1rem 0.6rem 2.2rem', color: 'var(--text-main)', fontSize: '0.82rem', outline: 'none' }}
-                      />
-                    </div>
+                ) : (
+                  <div className="sync-offline-note">
+                    <Info size={14} />
+                    <span>Chế độ Local Sync (ngoại tuyến)</span>
                   </div>
+                )}
 
-                  {authError && (
-                    <p style={{ color: '#ef4444', fontSize: '0.78rem', fontWeight: 'bold', margin: 0 }}>
-                      ✗ {authError}
-                    </p>
-                  )}
-
-                  {importStatus === 'success' && (
-                    <p style={{ color: 'var(--brand-green)', fontSize: '0.78rem', fontWeight: 'bold', margin: 0, textAlign: 'center' }}>
-                      ✓ Đăng nhập thành công! Đang tải dữ liệu Cloud...
-                    </p>
-                  )}
-
-                  <button 
-                    type="submit" 
-                    className="btn btn-primary" 
-                    disabled={authLoading}
-                    style={{ padding: '0.7rem', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', width: '100%' }}
-                  >
-                    {authLoading ? 'Vui lòng chờ...' : (authMode === 'login' ? 'Đăng nhập' : 'Đăng ký tài khoản')}
-                  </button>
-
-                  <div style={{ textAlign: 'center', marginTop: '0.4rem' }}>
-                    <button 
+                <div className="sync-link-box">
+                  <span className="sync-field-label">
+                    <Link2 size={11} /> LIÊN KẾT NHANH
+                  </span>
+                  <div className="sync-inline-group">
+                    <input
+                      type="text"
+                      value={syncUrl}
+                      readOnly
+                      className="sync-luxury-input mono"
+                    />
+                    <button
                       type="button"
-                      onClick={() => {
-                        setAuthMode(authMode === 'login' ? 'register' : 'login');
-                        setAuthError('');
-                      }}
-                      style={{ background: 'transparent', border: 'none', color: 'var(--brand-green)', fontSize: '0.78rem', fontWeight: 'bold', cursor: 'pointer', outline: 'none' }}
+                      onClick={handleCopyLink}
+                      className="sync-primary-compact-btn"
+                      title="Sao chép liên kết"
                     >
-                      {authMode === 'login' ? 'Chưa có tài khoản? Đăng ký ngay' : 'Đã có tài khoản? Đăng nhập'}
+                      {copiedLink ? <Check size={14} /> : <Copy size={14} />}
                     </button>
                   </div>
-                </form>
-              )}
+                </div>
+              </div>
             </div>
-          )}
 
-        </div>
+            {/* Compact 1-Line Import Footer */}
+            <form onSubmit={handleImport} className="sync-import-bar">
+              <span className="sync-field-label">NHẬP MÃ TỪ THIẾT BỊ KHÁC</span>
+              <div className="sync-inline-group">
+                <input
+                  type="text"
+                  placeholder={isFirebaseValid ? 'Dán mã LY-XXXXX hoặc link...' : 'Dán link đồng bộ...'}
+                  value={pasteData}
+                  onChange={(e) => {
+                    setPasteData(e.target.value);
+                    setImportStatus('');
+                  }}
+                  disabled={importStatus === 'loading'}
+                  className="sync-luxury-input"
+                />
+                <button
+                  type="submit"
+                  className="sync-secondary-compact-btn"
+                  disabled={importStatus === 'loading'}
+                >
+                  {importStatus === 'loading' ? '...' : 'Kết nối'}
+                </button>
+              </div>
+              {importStatus === 'success' && (
+                <p className="sync-feedback ok">✓ Đồng bộ thành công! Đang cập nhật...</p>
+              )}
+              {importStatus === 'error' && (
+                <p className="sync-feedback err">✗ Mã hoặc liên kết không hợp lệ.</p>
+              )}
+            </form>
+          </div>
+        ) : (
+          /* Tab 2: Account Profile / Auth */
+          <div className="sync-luxury-body">
+            {currentUser ? (
+              <div className="sync-account-card">
+                <div className="sync-account-top">
+                  <div className="sync-avatar-monogram">{userInitial}</div>
+                  <div className="sync-account-identity">
+                    <span className="sync-field-label">TÀI KHOẢN ĐÃ LIÊN KẾT</span>
+                    <div className="sync-account-email">{currentUser.email}</div>
+                    <div className="sync-verified-line">
+                      <ShieldCheck size={13} />
+                      <span>Bảo vệ & đồng bộ tự động trên Cloud</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="sync-account-stats">
+                  <div className="sync-stat-chip">
+                    <strong>{watchHistory.length}</strong>
+                    <span>Đang xem</span>
+                  </div>
+                  <div className="sync-stat-chip">
+                    <strong>{watchlist.length}</strong>
+                    <span>Yêu thích</span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="sync-logout-btn"
+                >
+                  <LogOut size={15} />
+                  <span>Đăng xuất tài khoản</span>
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleAuthSubmit} className="sync-auth-form">
+                <div className="sync-auth-field">
+                  <label className="sync-field-label">EMAIL</label>
+                  <div className="sync-input-icon-wrap">
+                    <Mail size={15} className="sync-input-icon" />
+                    <input
+                      type="email"
+                      required
+                      placeholder="ten_cua_ban@gmail.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="sync-luxury-input with-icon"
+                    />
+                  </div>
+                </div>
+
+                <div className="sync-auth-field">
+                  <label className="sync-field-label">MẬT KHẨU</label>
+                  <div className="sync-input-icon-wrap">
+                    <Key size={15} className="sync-input-icon" />
+                    <input
+                      type="password"
+                      required
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="sync-luxury-input with-icon"
+                    />
+                  </div>
+                </div>
+
+                {authError && <p className="sync-feedback err">✗ {authError}</p>}
+                {importStatus === 'success' && (
+                  <p className="sync-feedback ok">✓ Đăng nhập thành công! Đang đồng bộ...</p>
+                )}
+
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={authLoading}
+                  style={{ width: '100%' }}
+                >
+                  {authLoading
+                    ? 'Đang xử lý...'
+                    : authMode === 'login'
+                      ? 'Đăng nhập Cloud Sync'
+                      : 'Tạo tài khoản Cloud'}
+                </button>
+
+                <button
+                  type="button"
+                  className="sync-auth-switch"
+                  onClick={() => {
+                    setAuthMode(authMode === 'login' ? 'register' : 'login');
+                    setAuthError('');
+                  }}
+                >
+                  {authMode === 'login'
+                    ? 'Chưa có tài khoản? Đăng ký ngay'
+                    : 'Đã có tài khoản? Đăng nhập'}
+                </button>
+              </form>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
