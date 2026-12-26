@@ -4782,12 +4782,57 @@ body.is-watching-video::before {
   color: #e8c77b;
 }
 
-/* iPad / iPhone Long-Press 16:9 Trailer Modal */
+/* iPad / iPhone Long-Press 16:9 Trailer Modal (smooth enter & exit animation) */
+.trailer-modal-overlay {
+  animation: trailerOverlayIn 0.22s ease forwards;
+}
+
+.trailer-modal-overlay.closing {
+  animation: trailerOverlayOut 0.19s ease forwards;
+}
+
 .touch-trailer-modal {
   max-width: 560px !important;
   padding: 0 !important;
   overflow: hidden !important;
   border-radius: 12px !important;
+  animation: trailerModalIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.touch-trailer-modal.closing {
+  animation: trailerModalOut 0.19s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes trailerOverlayIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes trailerOverlayOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes trailerModalIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes trailerModalOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.93);
+  }
 }
 
 .touch-trailer-video-box {
@@ -5012,6 +5057,7 @@ body.is-watching-video::before {
   position: relative;
   width: min(330px, 86vw);
   aspect-ratio: 2 / 3;
+  contain: layout style;
 }
 
 .tonight-card {
@@ -5021,21 +5067,22 @@ body.is-watching-video::before {
   overflow: hidden;
   background: #141210;
   border: 1px solid var(--accent-border);
-  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.52);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 .tonight-card-top {
   cursor: grab;
   touch-action: none;
-  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+  will-change: transform, opacity;
 }
 
-.tonight-card-top.dragging {
+.tonight-card-top:active {
   cursor: grabbing;
-  transition: none;
 }
 
 .tonight-card-back {
@@ -5220,7 +5267,104 @@ body.is-watching-video::before {
   text-align: center;
 }
 
-/* Roulette Mode */
+/* 120fps Hardware-Accelerated Horizontal Slot Reel Roulette */
+.tonight-reel-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.75rem 0 1.5rem;
+}
+
+.tonight-reel-viewport {
+  position: relative;
+  width: min(820px, 100%);
+  height: 236px;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  contain: layout style paint;
+}
+
+.tonight-reel-pointer {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 50%;
+  width: 148px;
+  transform: translateX(-50%);
+  border-radius: 10px;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 24px rgba(212, 168, 83, 0.28);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.tonight-reel-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 90px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.tonight-reel-fade.left {
+  left: 0;
+  background: linear-gradient(to right, var(--bg-secondary) 0%, transparent 100%);
+}
+
+.tonight-reel-fade.right {
+  right: 0;
+  background: linear-gradient(to left, var(--bg-secondary) 0%, transparent 100%);
+}
+
+.tonight-reel-track {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.tonight-reel-item {
+  flex: 0 0 140px;
+  width: 140px;
+  height: 204px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #141210;
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+  transition: transform 0.25s ease, border-color 0.25s ease;
+}
+
+.tonight-reel-item.winner {
+  transform: scale(1.03);
+  border-color: var(--accent);
+}
+
+.tonight-reel-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tonight-reel-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.5rem;
+  max-width: 560px;
+}
+
+/* Roulette Mode (Legacy text styles reused) */
 .tonight-roulette-stage {
   display: flex;
   justify-content: center;

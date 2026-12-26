@@ -8,10 +8,12 @@ const MovieCard = ({ movie, onClick, onContextMenu }) => {
   const [isTrailerMuted, setIsTrailerMuted] = useState(true);
   const [iframeReady, setIframeReady] = useState(false);
 
-  // Touch long-press trailer modal (iPad / iPhone)
+  // Touch long-press trailer modal (iPad / iPhone) with smooth open/close animation
   const [touchTrailerId, setTouchTrailerId] = useState(null);
+  const [isTouchTrailerClosing, setIsTouchTrailerClosing] = useState(false);
   const [isTouchMuted, setIsTouchMuted] = useState(true);
   const touchIframeRef = useRef(null);
+  const touchCloseTimerRef = useRef(null);
   const longPressTimerRef = useRef(null);
   const longPressTriggeredRef = useRef(false);
   const touchStartPosRef = useRef({ x: 0, y: 0 });
@@ -26,8 +28,20 @@ const MovieCard = ({ movie, onClick, onContextMenu }) => {
       if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
       if (readyTimerRef.current) clearTimeout(readyTimerRef.current);
       if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+      if (touchCloseTimerRef.current) clearTimeout(touchCloseTimerRef.current);
     };
   }, []);
+
+  const closeTouchTrailer = () => {
+    if (!touchTrailerId || isTouchTrailerClosing) return;
+    setIsTouchTrailerClosing(true);
+    if (touchCloseTimerRef.current) clearTimeout(touchCloseTimerRef.current);
+    touchCloseTimerRef.current = setTimeout(() => {
+      setTouchTrailerId(null);
+      setIsTouchTrailerClosing(false);
+      touchCloseTimerRef.current = null;
+    }, 190);
+  };
 
   const handleMouseEnter = () => {
     // PC mouse hover only — completely disabled on iPad/mobile for zero heat & battery savings
@@ -125,6 +139,11 @@ const MovieCard = ({ movie, onClick, onContextMenu }) => {
       const directId = extractYouTubeId(movie.trailerUrl);
       const ytId = directId || (await fetchMovieTrailerId(movie.source || 'kkphim', movie.slug));
       if (ytId) {
+        if (touchCloseTimerRef.current) {
+          clearTimeout(touchCloseTimerRef.current);
+          touchCloseTimerRef.current = null;
+        }
+        setIsTouchTrailerClosing(false);
         setIsTouchMuted(true);
         setTouchTrailerId(ytId);
       }
@@ -249,15 +268,15 @@ const MovieCard = ({ movie, onClick, onContextMenu }) => {
         </div>
       </article>
 
-      {/* Touch Long-Press Trailer Modal (iPad / iPhone) */}
+      {/* Touch Long-Press Trailer Modal (iPad / iPhone) with smooth enter/exit animation */}
       {touchTrailerId &&
         createPortal(
           <div
-            className="modal-overlay"
-            onClick={() => setTouchTrailerId(null)}
+            className={`modal-overlay trailer-modal-overlay ${isTouchTrailerClosing ? 'closing' : ''}`}
+            onClick={closeTouchTrailer}
           >
             <div
-              className="modal-content touch-trailer-modal"
+              className={`modal-content touch-trailer-modal ${isTouchTrailerClosing ? 'closing' : ''}`}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="touch-trailer-video-box">
@@ -282,7 +301,7 @@ const MovieCard = ({ movie, onClick, onContextMenu }) => {
                 <button
                   type="button"
                   className="touch-trailer-close-btn"
-                  onClick={() => setTouchTrailerId(null)}
+                  onClick={closeTouchTrailer}
                   aria-label="Đóng trailer"
                 >
                   <X size={15} />
@@ -303,8 +322,10 @@ const MovieCard = ({ movie, onClick, onContextMenu }) => {
                   className="btn btn-primary"
                   style={{ padding: '0.55rem 1rem', fontSize: '0.78rem', flexShrink: 0 }}
                   onClick={() => {
-                    setTouchTrailerId(null);
-                    if (onClick) onClick();
+                    closeTouchTrailer();
+                    setTimeout(() => {
+                      if (onClick) onClick();
+                    }, 160);
                   }}
                 >
                   <Play size={14} fill="currentColor" />
