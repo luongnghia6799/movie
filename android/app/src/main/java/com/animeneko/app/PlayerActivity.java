@@ -65,6 +65,10 @@ public class PlayerActivity extends Activity {
     private int currentMalId = -1;
     private String currentImdbId = "";
 
+    // Dynamic HLS mid-roll ad ranges in ms: each entry is { startMs, endMs } (zero hardcoded timestamps)
+    private final java.util.List<long[]> detectedAdRangesMs = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private long lastAdSkipElapsedMs = 0;
+
     private int currentSeason = 0;
     private int currentEpisode = 0;
 
@@ -619,6 +623,8 @@ public class PlayerActivity extends Activity {
         hasAutoSkippedEd = false;
         hasFetchedSkipTimes = false;
         skipSourceName = "";
+        detectedAdRangesMs.clear();
+        lastAdSkipElapsedMs = 0;
         if (skipButtonContainer != null) skipButtonContainer.setVisibility(View.GONE);
         if (txtAutoSkipNotice != null) txtAutoSkipNotice.setVisibility(View.GONE);
     }
@@ -900,10 +906,122 @@ public class PlayerActivity extends Activity {
         return currentIndex + 1;
     }
 
+    private void detectHlsAdRangesAsync(final String m3u8Url) {
+        if (m3u8Url == null || !m3u8Url.contains(".m3u8")) return;
+        detectedAdRangesMs.clear();
+        lastAdSkipElapsedMs = 0;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                    String text = NetworkUtils.fetchString(m3u8Url);
+                    if (text == null || text.isEmpty()) return;
+                    String mediaUrl = m3u8Url;
+
+                    if (text.contains("#EXT-X-STREAM-INF")) {
+                        String[] masterLines = text.split("\\r?\\n");
+                        for (String raw : masterLines) {
+                            String line = raw.trim();
+                            if (!line.isEmpty() && !line.startsWith("#")) {
+                                mediaUrl = new java.net.URI(m3u8Url).resolve(line).toString();
+                                String subText = NetworkUtils.fetchString(mediaUrl);
+                                if (subText != null && !subText.isEmpty()) {
+                                    text = subText;
+                                }
+                                break;
+                            }
+                        }
+                    }
+
+                    String[] lines = text.split("\\r?\\n");
+                    double elapsedSec = 0.0;
+                    double blockStartSec = 0.0;
+                    double blockDurSec = 0.0;
+                    double pendingDurSec = 0.0;
+                    String firstUri = "";
+                    java.util.List<long[]> found = new java.util.ArrayList<>();
+
+                    for (String raw : lines) {
+                        String line = raw.trim();
+                        if (line.isEmpty()) continue;
+                        if (line.startsWith("#EXTINF:")) {
+                            int commaIdx = line.indexOf(',');
+                            String numStr = commaIdx > 8 ? line.substring(8, commaIdx) : line.substring(8);
+                            try {
+                                pendingDurSec = Double.parseDouble(numStr.trim());
+                            } catch (Exception ignored) {
+                                pendingDurSec = 0.0;
+                            }
+                        } else if ("#EXT-X-DISCONTINUITY".equals(line)) {
+                            if (!firstUri.isEmpty() && blockDurSec >= 8.0 && blockDurSec <= 120.0) {
+                                if (isInjectedAdSegmentPath(firstUri)) {
+                                    found.add(new long[] {
+                                            Math.round(blockStartSec * 1000.0),
+                                            Math.round(elapsedSec * 1000.0)
+                                    });
+                                }
+                            }
+                            blockStartSec = elapsedSec;
+                            blockDurSec = 0.0;
+                            firstUri = "";
+                        } else if (!line.startsWith("#")) {
+                            if (firstUri.isEmpty()) firstUri = line;
+                            elapsedSec += pendingDurSec;
+                            blockDurSec += pendingDurSec;
+                            pendingDurSec = 0.0;
+                        }
+                    }
+                    if (!firstUri.isEmpty() && blockDurSec >= 8.0 && blockDurSec <= 120.0 && isInjectedAdSegmentPath(firstUri)) {
+                        found.add(new long[] {
+                                Math.round(blockStartSec * 1000.0),
+                                Math.round(elapsedSec * 1000.0)
+                        });
+                    }
+
+                    if (!found.isEmpty() && m3u8Url.equals(currentVideoUrl)) {
+                        detectedAdRangesMs.clear();
+                        detectedAdRangesMs.addAll(found);
+                        android.util.Log.d("PlayerActivity", "Detected " + found.size() + " HLS ad block(s)");
+                    }
+                } catch (Exception e) {
+                    android.util.Log.w("PlayerActivity", "HLS ad detection skipped: " + e.getMessage());
+                }
+            }
+        }).start();
+    }
+
+    private boolean isInjectedAdSegmentPath(String uri) {
+        if (uri == null || uri.isEmpty()) return false;
+        String lower = uri.toLowerCase();
+        if (lower.matches("^convertv\\d+/.*")) return false;
+        return lower.matches("^/v\\d+/[^/]+/segment_\\d+.*")
+                || lower.contains("/ad/")
+                || lower.contains("/ads/")
+                || (lower.startsWith("/") && lower.matches(".*/segment_\\d+\\.ts.*"));
+    }
+
     private void checkAndHandleSkip() {
         if (player == null) return;
         final long pos = player.getCurrentPosition();
         final long duration = player.getDuration();
+
+        // Dynamically skip injected HLS mid-roll ad discontinuity blocks (zero hardcoded timestamps)
+        if (!detectedAdRangesMs.isEmpty()) {
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - lastAdSkipElapsedMs > 2000L) {
+                for (long[] range : detectedAdRangesMs) {
+                    if (pos >= range[0] - 350 && pos < range[1] - 400) {
+                        lastAdSkipElapsedMs = now;
+                        long target = duration > 0 ? Math.min(range[1] + 150, duration - 1000) : (range[1] + 150);
+                        player.seekTo(target);
+                        long adSec = Math.max(1, Math.round((range[1] - range[0]) / 1000.0));
+                        showAutoSkipNotice("Đã bỏ qua quảng cáo (" + adSec + "s)");
+                        return;
+                    }
+                }
+            }
+        }
 
         // Only skip using verified AniSkip / IntroDB timestamps (synced with Web — no blind guessing)
         boolean inOp = (opStartTimeMs >= 0 && opEndTimeMs > opStartTimeMs && pos >= opStartTimeMs && pos < opEndTimeMs - 500);
@@ -1308,6 +1426,7 @@ public class PlayerActivity extends Activity {
     private void playVideoStream(String videoUrl) {
         hiddenWebView.stopLoading();
         currentVideoUrl = videoUrl;
+        detectHlsAdRangesAsync(videoUrl);
 
         String animeSlug = getIntent().getStringExtra("animeSlug");
         boolean isTorrent = getIntent().getBooleanExtra("is_torrent", false)
