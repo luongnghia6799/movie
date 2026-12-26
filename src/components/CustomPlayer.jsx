@@ -26,6 +26,7 @@ import {
   PictureInPicture2
 } from 'lucide-react';
 import { fetchSkipTimes, fetchShowEpisodesMap, detectHlsAdRanges } from '../services/api';
+import { isFirebaseValid, updateHistoryProgressInCloud } from '../services/firebase';
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
 
@@ -45,6 +46,7 @@ const CustomPlayer = ({
   poster,
   hasNextEpisode,
   onNextEpisode,
+  movieSlug,
   movieTitle,
   originTitle,
   movieYear,
@@ -418,14 +420,26 @@ const CustomPlayer = ({
     const video = videoRef.current;
     if (!video || !src) return;
 
-    const saveCurrentProgress = () => {
+    let lastCloudSyncAt = 0;
+    const saveCurrentProgress = (forceCloud = false) => {
       if (!video) return;
       const ct = video.currentTime || 0;
       const dur = video.duration || 0;
       if (ct > 10 && dur && ct < dur - 20) {
         localStorage.setItem(storageKey, String(ct));
+        const now = Date.now();
+        const syncCode = localStorage.getItem('syncCode');
+        if (isFirebaseValid && syncCode && movieSlug && (forceCloud || now - lastCloudSyncAt >= 15000)) {
+          lastCloudSyncAt = now;
+          updateHistoryProgressInCloud(syncCode, movieSlug, currentEpisodeName, ct * 1000, dur * 1000);
+        }
       }
     };
+    const handlePauseSync = () => saveCurrentProgress(true);
+    const handleBeforeUnload = () => saveCurrentProgress(true);
+    const cloudSyncInterval = setInterval(() => {
+      if (video && !video.paused) saveCurrentProgress(false);
+    }, 15000);
 
     const initPlayer = () => {
       const saved = localStorage.getItem(storageKey);
@@ -500,11 +514,14 @@ const CustomPlayer = ({
     };
 
     initPlayer();
-    window.addEventListener('beforeunload', saveCurrentProgress);
+    video.addEventListener('pause', handlePauseSync);
+    window.addEventListener('beforeunload', handleBeforeUnload);
 
     return () => {
-      window.removeEventListener('beforeunload', saveCurrentProgress);
-      saveCurrentProgress();
+      clearInterval(cloudSyncInterval);
+      video.removeEventListener('pause', handlePauseSync);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      saveCurrentProgress(true);
       if (video) {
         try {
           video.pause();

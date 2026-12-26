@@ -334,6 +334,7 @@ public class FirebaseSyncManager {
                             if (error != null || doc == null || !doc.exists()) return;
                             try {
                                 applyCloudSnapshotToLocal(appCtx, doc);
+                                handleRemotePlayIfFresh(appCtx, doc);
                                 if (callback != null) callback.onSyncComplete();
                             } catch (Throwable t) {
                                 t.printStackTrace();
@@ -826,6 +827,91 @@ public class FirebaseSyncManager {
         List<Map<String, Object>> historyCloud = (List<Map<String, Object>>) doc.get("watchHistory");
         saveCloudWatchlistToPrefs(context, watchlistCloud);
         saveCloudHistoryToPrefs(context, historyCloud);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void handleRemotePlayIfFresh(final Context appCtx, DocumentSnapshot doc) {
+        if (doc == null || !doc.exists() || appCtx == null) return;
+        try {
+            Object rawRemote = doc.get("remotePlay");
+            if (!(rawRemote instanceof Map)) return;
+            Map<String, Object> remote = (Map<String, Object>) rawRemote;
+
+            Object tsObj = remote.get("triggeredAt");
+            long triggeredAt = 0L;
+            if (tsObj instanceof Number) {
+                triggeredAt = ((Number) tsObj).longValue();
+            }
+            if (triggeredAt <= 0L) return;
+
+            SharedPreferences prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            long lastHandled = prefs.getLong("last_remote_play_ts", 0L);
+            long ageMs = Math.abs(System.currentTimeMillis() - triggeredAt);
+            // Only trigger once for commands sent within the last 3 minutes
+            if (triggeredAt <= lastHandled || ageMs > 180_000L) {
+                return;
+            }
+            prefs.edit().putLong("last_remote_play_ts", triggeredAt).apply();
+
+            final String slug = remote.get("slug") != null ? String.valueOf(remote.get("slug")) : "";
+            final String name = remote.get("name") != null ? String.valueOf(remote.get("name")) : "";
+            final String source = remote.get("source") != null ? String.valueOf(remote.get("source")) : "kkphim";
+            final String posterUrl = remote.get("posterUrl") != null ? String.valueOf(remote.get("posterUrl")) : "";
+            final String episodeName = remote.get("episodeName") != null ? String.valueOf(remote.get("episodeName")) : "";
+            final String linkM3u8 = remote.get("linkM3u8") != null ? String.valueOf(remote.get("linkM3u8")) : "";
+
+            double currentTimeSec = 0.0;
+            Object ctObj = remote.get("currentTime");
+            if (ctObj instanceof Number) {
+                currentTimeSec = ((Number) ctObj).doubleValue();
+            }
+            final long startPosMs = currentTimeSec > 1.0 ? (long) (currentTimeSec * 1000.0) : 0L;
+
+            if (linkM3u8.isEmpty() && slug.isEmpty()) return;
+
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        String toastLabel = name.isEmpty() ? "phim từ điện thoại" : name;
+                        if (!episodeName.isEmpty()) toastLabel += " • " + episodeName;
+                        Toast.makeText(appCtx, "Đang mở trên TV: " + toastLabel, Toast.LENGTH_LONG).show();
+
+                        if (!linkM3u8.isEmpty()) {
+                            android.content.Intent intent = new android.content.Intent(appCtx, PlayerActivity.class);
+                            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                            intent.putExtra("animeSlug", slug);
+                            intent.putExtra("animeName", name);
+                            intent.putExtra("animeThumb", posterUrl);
+                            intent.putExtra("source", source);
+                            ArrayList<String> embeds = new ArrayList<>();
+                            embeds.add(linkM3u8);
+                            ArrayList<String> epNames = new ArrayList<>();
+                            epNames.add(episodeName.isEmpty() ? "Tập 1" : episodeName);
+                            intent.putStringArrayListExtra("episodeEmbeds", embeds);
+                            intent.putStringArrayListExtra("episodeNames", epNames);
+                            intent.putExtra("episodeIndex", 0);
+                            if (startPosMs > 0L) {
+                                intent.putExtra("remoteStartPosMs", startPosMs);
+                            }
+                            appCtx.startActivity(intent);
+                        } else {
+                            android.content.Intent intent = new android.content.Intent(appCtx, DetailActivity.class);
+                            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                            intent.putExtra("slug", slug);
+                            intent.putExtra("name", name);
+                            intent.putExtra("poster", posterUrl);
+                            intent.putExtra("source", source);
+                            appCtx.startActivity(intent);
+                        }
+                    } catch (Throwable t) {
+                        android.util.Log.e("FirebaseSyncManager", "Remote play launch failed: " + t.getMessage());
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            android.util.Log.e("FirebaseSyncManager", "handleRemotePlayIfFresh error: " + t.getMessage());
+        }
     }
 
     public static void fetchFromCloud(final Context context, final SyncCallback callback) {

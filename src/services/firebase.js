@@ -220,6 +220,41 @@ export const onAuthChange = (callback) => {
   return onAuthStateChanged(auth, callback);
 };
 
+// Update ONLY playback position/duration (ms) for a movie in Cloud watchHistory (syncs Web <-> TV resume minute)
+export const updateHistoryProgressInCloud = async (syncKey, slug, episodeName, positionMs, durationMs) => {
+  if (!db || !syncKey || !slug || !positionMs || positionMs < 5000) return;
+  try {
+    const docRef = doc(db, 'users', syncKey);
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) return;
+    const current = Array.isArray(snap.data()?.watchHistory) ? snap.data().watchHistory : [];
+    let updated = false;
+    const next = current.map((item) => {
+      if (item?.slug === slug) {
+        updated = true;
+        return {
+          ...item,
+          ...(episodeName ? { lastEpisodeName: item.lastEpisodeName || episodeName } : {}),
+          position: Math.round(positionMs),
+          duration: durationMs > 0 ? Math.round(durationMs) : (item.duration || 0)
+        };
+      }
+      return item;
+    });
+    if (!updated) return;
+    await setDoc(
+      docRef,
+      {
+        watchHistory: next,
+        updatedAt: new Date().toISOString()
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.error('Error updating watchHistory progress in Firestore:', err);
+  }
+};
+
 // Send Remote Play command to TV via Firestore (users/{syncKey}.remotePlay)
 export const sendRemotePlayToTV = async (syncKey, payload) => {
   if (!db || !syncKey) return false;

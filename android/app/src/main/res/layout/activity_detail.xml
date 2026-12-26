@@ -208,6 +208,30 @@
                             android:focusable="true"
                             android:paddingStart="22dp"
                             android:paddingEnd="22dp" />
+
+                        <Button
+                            android:id="@+id/btnTrailer"
+                            android:layout_width="wrap_content"
+                            android:layout_height="44dp"
+                            android:minHeight="0dp"
+                            android:minWidth="0dp"
+                            android:includeFontPadding="false"
+                            android:gravity="center"
+                            android:text="Trailer"
+                            android:drawableStart="@drawable/ic_play_sm"
+                            android:drawablePadding="8dp"
+                            android:drawableTint="#ffffff"
+                            android:textColor="#ffffff"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:fontFamily="@font/be_vietnam_pro"
+                            android:textAllCaps="false"
+                            android:background="@drawable/btn_secondary_dark"
+                            android:focusable="true"
+                            android:paddingStart="22dp"
+                            android:paddingEnd="22dp"
+                            android:layout_marginStart="14dp"
+                            android:visibility="gone" />
                     </LinearLayout>
                 </LinearLayout>
 

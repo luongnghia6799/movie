@@ -118,6 +118,8 @@
             android:padding="12dp"
             android:scaleType="fitCenter"
             android:focusable="true"
+            android:nextFocusRight="@id/exo_play_pause"
+            android:nextFocusDown="@id/exo_progress"
             android:layout_marginEnd="22dp"
             android:contentDescription="Tua lùi" />
 
@@ -132,6 +134,9 @@
             android:padding="16dp"
             android:scaleType="fitCenter"
             android:focusable="true"
+            android:nextFocusLeft="@id/exo_rew"
+            android:nextFocusRight="@id/exo_ffwd"
+            android:nextFocusDown="@id/exo_progress"
             android:contentDescription="Phát hoặc Tạm dừng" />
 
         <!-- Fast Forward 10s -->
@@ -145,6 +150,9 @@
             android:padding="12dp"
             android:scaleType="fitCenter"
             android:focusable="true"
+            android:nextFocusLeft="@id/exo_play_pause"
+            android:nextFocusRight="@id/btn_next_episode"
+            android:nextFocusDown="@id/exo_progress"
             android:layout_marginStart="22dp"
             android:layout_marginEnd="22dp"
             android:contentDescription="Tua tới" />
@@ -160,6 +168,9 @@
             android:padding="12dp"
             android:scaleType="fitCenter"
             android:focusable="true"
+            android:nextFocusLeft="@id/exo_ffwd"
+            android:nextFocusRight="@id/btnSkipIntroOutro"
+            android:nextFocusDown="@id/exo_progress"
             android:contentDescription="Tập tiếp theo" />
     </LinearLayout>
 

@@ -709,6 +709,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        cancelPendingTrailerPreview();
         clockHandler.removeCallbacks(clockRunnable);
         if (sleepCountdownRunnable != null) {
             sleepHandler.removeCallbacks(sleepCountdownRunnable);
@@ -741,9 +742,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        cancelPendingTrailerPreview();
+        if (activeTrailerPreviewDialog != null && activeTrailerPreviewDialog.isShowing()) {
+            try { activeTrailerPreviewDialog.dismiss(); } catch (Throwable ignored) {}
+        }
+        activeTrailerPreviewDialog = null;
         clockHandler.removeCallbacks(clockRunnable);
         backdropHandler.removeCallbacksAndMessages(null);
         marqueeHandler.removeCallbacksAndMessages(null);
+        trailerPreviewHandler.removeCallbacksAndMessages(null);
         FirebaseSyncManager.stopRealtimeSync();
         NetworkUtils.clearPendingImageLoads();
     }
@@ -910,6 +917,31 @@ public class MainActivity extends Activity {
     private final android.os.Handler backdropHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable pendingBackdropRunnable = null;
     private boolean isLowRamDevice = false;
+
+    // Auto-play YouTube trailer when dwelling on a focused movie poster for 5 seconds
+    private static final long POSTER_TRAILER_DWELL_MS = 5000L;
+    private final android.os.Handler trailerPreviewHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable pendingTrailerRunnable = null;
+    private android.app.Dialog activeTrailerPreviewDialog = null;
+    private final java.util.Map<String, String> trailerIdCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static class TrailerCardMeta {
+        final String slug;
+        final String name;
+        final String source;
+        final int tmdbId;
+        final boolean isTv;
+        final String directTrailerUrl;
+
+        TrailerCardMeta(String slug, String name, String source, int tmdbId, boolean isTv, String directTrailerUrl) {
+            this.slug = slug != null ? slug : "";
+            this.name = name != null ? name : "";
+            this.source = source != null ? source : "kkphim";
+            this.tmdbId = tmdbId;
+            this.isTv = isTv;
+            this.directTrailerUrl = directTrailerUrl != null ? directTrailerUrl : "";
+        }
+    }
 
     // Lazy-loading helpers to avoid loading off-screen posters all at once
     private static final int INITIAL_EAGER_ROW_POSTERS = 5;
@@ -1083,6 +1115,7 @@ public class MainActivity extends Activity {
         view.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(final View v, boolean hasFocus) {
+                cancelPendingTrailerPreview();
                 applyScale(v, cachedSheen, hasFocus);
                 if (cachedTitleTv != null) {
                     if (pendingMarqueeRunnable != null) {
@@ -1143,9 +1176,283 @@ public class MainActivity extends Activity {
                         updateDynamicBackdrop(backdropUrl, movieName, movieDesc);
                     }
                     smoothScrollFocusedViewIntoPlace(v);
+                    Object trailerTag = v.getTag(R.id.movieTitle);
+                    if (trailerTag instanceof TrailerCardMeta) {
+                        scheduleTrailerAutoPlay(v, (TrailerCardMeta) trailerTag);
+                    }
                 }
             }
         });
+    }
+
+    private void cancelPendingTrailerPreview() {
+        if (pendingTrailerRunnable != null) {
+            trailerPreviewHandler.removeCallbacks(pendingTrailerRunnable);
+            pendingTrailerRunnable = null;
+        }
+    }
+
+    private void scheduleTrailerAutoPlay(final View focusedCard, final TrailerCardMeta meta) {
+        cancelPendingTrailerPreview();
+        if (focusedCard == null || meta == null) return;
+        pendingTrailerRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || isDestroyed() || !hasWindowFocus() || !focusedCard.isFocused()) return;
+                if (activeTrailerPreviewDialog != null && activeTrailerPreviewDialog.isShowing()) return;
+
+                final String cacheKey = (meta.tmdbId > 0 ? ("tmdb:" + (meta.isTv ? "tv:" : "mv:") + meta.tmdbId) : (meta.source + ":" + meta.slug));
+                String cached = trailerIdCache.get(cacheKey);
+                if (cached != null) {
+                    if (!cached.isEmpty()) {
+                        showAutoTrailerDialog(focusedCard, meta, cached);
+                    }
+                    return;
+                }
+
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                        final String ytId = resolveTrailerIdBlocking(meta);
+                        trailerIdCache.put(cacheKey, ytId != null ? ytId : "");
+                        if (ytId != null && !ytId.isEmpty()) {
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (!isFinishing() && !isDestroyed() && hasWindowFocus()
+                                            && focusedCard.isFocused()
+                                            && (activeTrailerPreviewDialog == null || !activeTrailerPreviewDialog.isShowing())) {
+                                        showAutoTrailerDialog(focusedCard, meta, ytId);
+                                    }
+                                }
+                            });
+                        }
+                    }
+                }).start();
+            }
+        };
+        trailerPreviewHandler.postDelayed(pendingTrailerRunnable, POSTER_TRAILER_DWELL_MS);
+    }
+
+    private String extractYouTubeId(String raw) {
+        if (raw == null) return "";
+        String url = raw.trim();
+        if (url.isEmpty()) return "";
+        if (url.matches("^[A-Za-z0-9_-]{11}$")) return url;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?:youtube\\.com/(?:watch\\?.*v=|embed/|shorts/|v/)|youtu\\.be/)([A-Za-z0-9_-]{11})")
+                .matcher(url);
+        return m.find() ? m.group(1) : "";
+    }
+
+    private String resolveTrailerIdBlocking(TrailerCardMeta meta) {
+        try {
+            String direct = extractYouTubeId(meta.directTrailerUrl);
+            if (!direct.isEmpty()) return direct;
+
+            if (meta.tmdbId > 0) {
+                String type = meta.isTv ? "tv" : "movie";
+                String url = "https://api.themoviedb.org/3/" + type + "/" + meta.tmdbId
+                        + "/videos?api_key=" + TMDbUtils.API_KEY + "&include_video_language=vi,en,null";
+                String resp = NetworkUtils.fetchString(url);
+                if (resp != null && !resp.isEmpty()) {
+                    JSONObject root = new JSONObject(resp);
+                    JSONArray results = root.optJSONArray("results");
+                    if (results != null) {
+                        String officialTrailer = "", anyTrailer = "", anyTeaser = "", anyYt = "";
+                        for (int i = 0; i < results.length(); i++) {
+                            JSONObject v = results.optJSONObject(i);
+                            if (v == null || !"YouTube".equalsIgnoreCase(v.optString("site", ""))) continue;
+                            String key = v.optString("key", "").trim();
+                            if (key.isEmpty()) continue;
+                            String t = v.optString("type", "");
+                            boolean off = v.optBoolean("official", false);
+                            if ("Trailer".equalsIgnoreCase(t) && off && officialTrailer.isEmpty()) officialTrailer = key;
+                            else if ("Trailer".equalsIgnoreCase(t) && anyTrailer.isEmpty()) anyTrailer = key;
+                            else if ("Teaser".equalsIgnoreCase(t) && anyTeaser.isEmpty()) anyTeaser = key;
+                            else if (anyYt.isEmpty()) anyYt = key;
+                        }
+                        if (!officialTrailer.isEmpty()) return officialTrailer;
+                        if (!anyTrailer.isEmpty()) return anyTrailer;
+                        if (!anyTeaser.isEmpty()) return anyTeaser;
+                        if (!anyYt.isEmpty()) return anyYt;
+                    }
+                }
+                return "";
+            }
+
+            if (meta.slug.isEmpty()) return "";
+            String detailUrl;
+            if ("vsmov".equalsIgnoreCase(meta.source)) {
+                detailUrl = "https://nguon.vsphim.com/phim/" + meta.slug;
+            } else if ("ophim".equalsIgnoreCase(meta.source)) {
+                detailUrl = "https://ophim1.com/phim/" + meta.slug;
+            } else if ("nguonc".equalsIgnoreCase(meta.source)) {
+                detailUrl = "https://phim.nguonc.com/api/film/" + meta.slug;
+            } else {
+                detailUrl = "https://phimapi.com/phim/" + meta.slug;
+            }
+            String resp = NetworkUtils.fetchString(detailUrl);
+            if (resp == null || resp.isEmpty()) return "";
+            JSONObject root = new JSONObject(resp);
+            JSONObject movie = root.optJSONObject("movie");
+            if (movie == null) movie = root.optJSONObject("data");
+            if (movie != null && movie.has("item")) movie = movie.optJSONObject("item");
+            if (movie == null) return "";
+            return extractYouTubeId(movie.optString("trailer_url", ""));
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private void showAutoTrailerDialog(final View sourceCard, final TrailerCardMeta meta, final String ytId) {
+        if (isFinishing() || isDestroyed() || ytId == null || ytId.isEmpty()) return;
+
+        final android.app.Dialog dialog = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        activeTrailerPreviewDialog = dialog;
+
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(0xff000000);
+        root.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+
+        final android.webkit.WebView webView = new android.webkit.WebView(this);
+        webView.setBackgroundColor(0xff000000);
+        webView.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+
+        android.webkit.WebSettings ws = webView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setMediaPlaybackRequiresUserGesture(false);
+        ws.setLoadWithOverviewMode(true);
+        ws.setUseWideViewPort(true);
+        ws.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+        webView.setWebChromeClient(new android.webkit.WebChromeClient());
+        webView.setWebViewClient(new android.webkit.WebViewClient());
+
+        String embedUrl = "https://www.youtube.com/embed/" + ytId
+                + "?autoplay=1&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&controls=1&fs=0&enablejsapi=1";
+        String html = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1.0'>"
+                + "<style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;}"
+                + "iframe{position:fixed;inset:0;width:100%;height:100%;border:0;}</style></head><body>"
+                + "<iframe src='" + embedUrl + "' allow='autoplay; encrypted-media; fullscreen' allowfullscreen></iframe>"
+                + "</body></html>";
+        webView.loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null);
+        root.addView(webView);
+
+        float d = getResources().getDisplayMetrics().density;
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        topBar.setPadding((int) (24 * d), (int) (18 * d), (int) (24 * d), (int) (14 * d));
+        topBar.setBackgroundColor(0x9906080c);
+        android.widget.FrameLayout.LayoutParams topLp = new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.TOP);
+        root.addView(topBar, topLp);
+
+        TextView txtTitle = new TextView(this);
+        txtTitle.setText("Trailer • " + meta.name);
+        txtTitle.setTextColor(0xfff8fafc);
+        txtTitle.setTextSize(16f);
+        txtTitle.setSingleLine(true);
+        txtTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        applyAppFont(txtTitle, true);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        titleLp.setMarginEnd((int) (16 * d));
+        topBar.addView(txtTitle, titleLp);
+
+        Button btnDetail = new Button(this);
+        btnDetail.setText("Xem chi tiết");
+        btnDetail.setAllCaps(false);
+        btnDetail.setTextColor(0xff06110b);
+        btnDetail.setTextSize(13f);
+        btnDetail.setBackgroundResource(R.drawable.btn_primary_gold);
+        btnDetail.setPadding((int) (18 * d), 0, (int) (18 * d), 0);
+        btnDetail.setFocusable(true);
+        applyAppFont(btnDetail, true);
+        LinearLayout.LayoutParams detLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (int) (38 * d));
+        detLp.setMarginEnd((int) (10 * d));
+        topBar.addView(btnDetail, detLp);
+
+        Button btnOpenYt = new Button(this);
+        btnOpenYt.setText("Mở YouTube");
+        btnOpenYt.setAllCaps(false);
+        btnOpenYt.setTextColor(0xfff8fafc);
+        btnOpenYt.setTextSize(13f);
+        btnOpenYt.setBackgroundResource(R.drawable.btn_secondary_dark);
+        btnOpenYt.setPadding((int) (16 * d), 0, (int) (16 * d), 0);
+        btnOpenYt.setFocusable(true);
+        applyAppFont(btnOpenYt, true);
+        LinearLayout.LayoutParams ytLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (int) (38 * d));
+        ytLp.setMarginEnd((int) (10 * d));
+        topBar.addView(btnOpenYt, ytLp);
+
+        Button btnClose = new Button(this);
+        btnClose.setText("Đóng");
+        btnClose.setAllCaps(false);
+        btnClose.setTextColor(0xfff8fafc);
+        btnClose.setTextSize(13f);
+        btnClose.setBackgroundResource(R.drawable.btn_secondary_dark);
+        btnClose.setPadding((int) (18 * d), 0, (int) (18 * d), 0);
+        btnClose.setFocusable(true);
+        applyAppFont(btnClose, true);
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (int) (38 * d));
+        topBar.addView(btnClose, closeLp);
+
+        btnDetail.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                if (sourceCard != null) {
+                    sourceCard.performClick();
+                }
+            }
+        });
+
+        btnOpenYt.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                try {
+                    Intent ytIntent = new Intent(Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://www.youtube.com/watch?v=" + ytId));
+                    startActivity(ytIntent);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Không tìm thấy ứng dụng YouTube trên TV", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+
+        btnClose.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+            }
+        });
+
+        dialog.setContentView(root);
+        dialog.setCancelable(true);
+        dialog.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(android.content.DialogInterface dInterface) {
+                if (activeTrailerPreviewDialog == dialog) {
+                    activeTrailerPreviewDialog = null;
+                }
+                try {
+                    webView.onPause();
+                    webView.loadUrl("about:blank");
+                    webView.destroy();
+                } catch (Throwable ignored) {}
+            }
+        });
+        dialog.show();
+        btnDetail.requestFocus();
     }
 
     private static final android.view.animation.Interpolator FOCUS_INTERPOLATOR =
@@ -2208,6 +2515,7 @@ public class MainActivity extends Activity {
                 
                 card.setFocusable(true);
                 card.setClickable(true);
+                card.setTag(R.id.movieTitle, new TrailerCardMeta(slug, name, source, 0, false, item.optString("trailer_url", "")));
                 setupFocusScale(card, thumbUrl, name, "");
                 
                 card.setId(View.generateViewId());
@@ -2318,6 +2626,7 @@ public class MainActivity extends Activity {
                 // Enable focus state highlight natively
                 card.setFocusable(true);
                 card.setClickable(true);
+                card.setTag(R.id.movieTitle, new TrailerCardMeta(slug, name, source, 0, false, item.optString("trailer_url", "")));
                 setupFocusScale(card, thumbUrl, name, "");
 
                 card.setId(View.generateViewId());
@@ -2489,6 +2798,7 @@ public class MainActivity extends Activity {
 
                 card.setFocusable(true);
                 card.setClickable(true);
+                card.setTag(R.id.movieTitle, new TrailerCardMeta(slug, name, source, item.optInt("tmdb_id", 0), item.optBoolean("is_tv", false), item.optString("trailer_url", "")));
                 setupFocusScale(card, thumbUrl, name, "");
                 card.setNextFocusUpId(R.id.searchEditText);
 
@@ -2928,6 +3238,7 @@ public class MainActivity extends Activity {
                 
                 card.setFocusable(true);
                 card.setClickable(true);
+                card.setTag(R.id.movieTitle, new TrailerCardMeta(slug, name, itemSource, item.optInt("tmdb_id", 0), item.optBoolean("is_tv", false), item.optString("trailer_url", "")));
                 setupFocusScale(card);
 
                 card.setId(View.generateViewId());
@@ -3307,6 +3618,7 @@ public class MainActivity extends Activity {
 
                 card.setFocusable(true);
                 card.setClickable(true);
+                card.setTag(R.id.movieTitle, new TrailerCardMeta(slug, name, homeSource, 0, false, item.optString("trailer_url", "")));
                 setupFocusScale(card, thumbUrl, name, "");
 
                 card.setId(View.generateViewId());

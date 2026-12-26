@@ -50,6 +50,13 @@ public class PlayerActivity extends Activity {
     private android.widget.ImageButton btnToggleAutoSkip;
     private boolean isAutoSkipEnabled = true;
 
+    // Minimalist Seek Delta HUD Components (D-Pad Left/Right without showing full controller)
+    private View seekIndicatorContainer;
+    private android.widget.ImageView imgSeekIndicator;
+    private TextView txtSeekDelta;
+    private TextView txtSeekTargetTime;
+    private int accumulatedSeekSec = 0;
+
     // Timestamps in milliseconds (-1 means not detected; verified AniSkip / IntroDB only)
     private long opStartTimeMs = -1;
     private long opEndTimeMs = -1;
@@ -68,6 +75,7 @@ public class PlayerActivity extends Activity {
     // Dynamic HLS mid-roll ad ranges in ms: each entry is { startMs, endMs } (zero hardcoded timestamps)
     private final java.util.List<long[]> detectedAdRangesMs = new java.util.concurrent.CopyOnWriteArrayList<>();
     private long lastAdSkipElapsedMs = 0;
+    private boolean hasConsumedRemoteStartPos = false;
 
     private int currentSeason = 0;
     private int currentEpisode = 0;
@@ -178,6 +186,10 @@ public class PlayerActivity extends Activity {
         btnSkipIntroOutro = findViewById(R.id.btnSkipIntroOutro);
         txtAutoSkipNotice = findViewById(R.id.txtAutoSkipNotice);
         btnToggleAutoSkip = findViewById(R.id.btn_toggle_auto_skip);
+        seekIndicatorContainer = findViewById(R.id.seekIndicatorContainer);
+        imgSeekIndicator = findViewById(R.id.imgSeekIndicator);
+        txtSeekDelta = findViewById(R.id.txtSeekDelta);
+        txtSeekTargetTime = findViewById(R.id.txtSeekTargetTime);
 
         // Stream Stats HUD Toggle button listener
         if (btnStreamStats != null) {
@@ -282,13 +294,16 @@ public class PlayerActivity extends Activity {
                 public boolean onKey(View v, int keyCode, KeyEvent event) {
                     if (event.getAction() == KeyEvent.ACTION_DOWN) {
                         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                            long duration = player.getDuration();
                             long newPos = Math.max(0, player.getCurrentPosition() - 10000);
                             player.seekTo(newPos);
+                            showSeekIndicator(-10, newPos, duration);
                             return true;
                         } else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
                             long duration = player.getDuration();
                             long newPos = duration > 0 ? Math.min(duration, player.getCurrentPosition() + 10000) : player.getCurrentPosition() + 10000;
                             player.seekTo(newPos);
+                            showSeekIndicator(10, newPos, duration);
                             return true;
                         }
                     }
@@ -1129,6 +1144,52 @@ public class PlayerActivity extends Activity {
         }
     };
 
+    private void showSeekIndicator(int deltaSec, long newPosMs, long durationMs) {
+        if (seekIndicatorContainer == null || txtSeekDelta == null) return;
+
+        if ((deltaSec > 0 && accumulatedSeekSec < 0) || (deltaSec < 0 && accumulatedSeekSec > 0)) {
+            accumulatedSeekSec = 0;
+        }
+        accumulatedSeekSec += deltaSec;
+
+        if (imgSeekIndicator != null) {
+            imgSeekIndicator.setImageResource(accumulatedSeekSec >= 0 ? R.drawable.ic_player_forward : R.drawable.ic_player_rewind);
+        }
+        txtSeekDelta.setText((accumulatedSeekSec > 0 ? "+" : "") + accumulatedSeekSec + "s");
+
+        if (txtSeekTargetTime != null) {
+            String timeText = durationMs > 0
+                    ? (formatTime(newPosMs) + " / " + formatTime(durationMs))
+                    : formatTime(newPosMs);
+            txtSeekTargetTime.setText(timeText);
+        }
+
+        seekIndicatorContainer.animate().cancel();
+        if (seekIndicatorContainer.getVisibility() != View.VISIBLE) {
+            seekIndicatorContainer.setAlpha(0f);
+            seekIndicatorContainer.setVisibility(View.VISIBLE);
+        }
+        seekIndicatorContainer.animate().alpha(1.0f).setDuration(120).start();
+
+        progressHandler.removeCallbacks(hideSeekIndicatorRunnable);
+        progressHandler.postDelayed(hideSeekIndicatorRunnable, 1200);
+    }
+
+    private final Runnable hideSeekIndicatorRunnable = new Runnable() {
+        @Override
+        public void run() {
+            accumulatedSeekSec = 0;
+            if (seekIndicatorContainer != null && seekIndicatorContainer.getVisibility() == View.VISIBLE) {
+                seekIndicatorContainer.animate().alpha(0.0f).setDuration(220).withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        seekIndicatorContainer.setVisibility(View.GONE);
+                    }
+                }).start();
+            }
+        }
+    };
+
     private Runnable hideControllerRunnable = new Runnable() {
         @Override
         public void run() {
@@ -1143,6 +1204,49 @@ public class PlayerActivity extends Activity {
         if (player != null && player.isPlaying()) {
             progressHandler.postDelayed(hideControllerRunnable, 3000);
         }
+    }
+
+    private long getCloudSyncedPositionMs(android.content.SharedPreferences prefs, String slug, String currentEpName) {
+        if (prefs == null || slug == null || slug.isEmpty()) return 0L;
+        try {
+            String historyStr = prefs.getString("history", "[]");
+            org.json.JSONArray arr = new org.json.JSONArray(historyStr);
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject item = arr.optJSONObject(i);
+                if (item == null || !slug.equals(item.optString("slug", ""))) continue;
+                org.json.JSONObject watchedEp = item.optJSONObject("watchedEpisode");
+                if (watchedEp == null) continue;
+
+                long pos = watchedEp.optLong("position", 0L);
+                long dur = watchedEp.optLong("duration", 0L);
+                if (pos <= 0L) continue;
+                // Handle legacy/seconds values safely: if duration is also small (< 10000), convert seconds -> ms
+                if (pos < 10000L && dur > 0L && dur < 10000L) {
+                    pos = pos * 1000L;
+                }
+                if (pos < 5000L) continue;
+
+                String cloudEpName = watchedEp.optString("name", "").trim();
+                boolean isSingle = (names == null || names.size() <= 1);
+                if (isSingle || cloudEpName.isEmpty() || currentEpName == null || currentEpName.trim().isEmpty()) {
+                    return pos;
+                }
+                if (cloudEpName.equalsIgnoreCase(currentEpName.trim())) {
+                    return pos;
+                }
+                // Match by extracted episode number (e.g. "Tập 05" vs "5")
+                java.util.regex.Matcher mCloud = java.util.regex.Pattern.compile("(\\d+)").matcher(cloudEpName);
+                java.util.regex.Matcher mCur = java.util.regex.Pattern.compile("(\\d+)").matcher(currentEpName);
+                if (mCloud.find() && mCur.find()) {
+                    try {
+                        if (Integer.parseInt(mCloud.group(1)) == Integer.parseInt(mCur.group(1))) {
+                            return pos;
+                        }
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        } catch (Throwable ignored) {}
+        return 0L;
     }
 
     private void savePlaybackPosition() {
@@ -1276,6 +1380,11 @@ public class PlayerActivity extends Activity {
                         .start();
                     if (v instanceof android.widget.ImageView && v.getId() != R.id.exo_play_pause) {
                         ((android.widget.ImageView) v).setColorFilter(0xff111318);
+                    } else if (v == btnSkipIntroOutro && v instanceof TextView) {
+                        ((TextView) v).setTextColor(0xff111318);
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                            ((TextView) v).setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(0xff111318));
+                        }
                     }
                 } else {
                     v.animate().scaleX(1.0f).scaleY(1.0f)
@@ -1287,6 +1396,11 @@ public class PlayerActivity extends Activity {
                             ((android.widget.ImageView) v).setColorFilter(isAutoSkipEnabled ? 0xffe8c77b : 0xff988f82);
                         } else {
                             ((android.widget.ImageView) v).setColorFilter(0xfff8fafc);
+                        }
+                    } else if (v == btnSkipIntroOutro && v instanceof TextView) {
+                        ((TextView) v).setTextColor(0xffffffff);
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                            ((TextView) v).setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
                         }
                     }
                 }
@@ -1433,7 +1547,6 @@ public class PlayerActivity extends Activity {
     private void playVideoStream(String videoUrl) {
         hiddenWebView.stopLoading();
         currentVideoUrl = videoUrl;
-        detectHlsAdRangesAsync(videoUrl);
 
         String animeSlug = getIntent().getStringExtra("animeSlug");
         boolean isTorrent = getIntent().getBooleanExtra("is_torrent", false)
@@ -1460,12 +1573,19 @@ public class PlayerActivity extends Activity {
         playerView.setVisibility(View.VISIBLE);
         applySubtitlesToPlayer(false); // Clean initial start, do not inherit old position!
 
-        // Restore saved position specifically for this episode
+        // Restore saved position specifically for this episode (remote cast > cloud-synced history > local prefs)
         String animeSlug = getIntent().getStringExtra("animeSlug");
         long savedPos = 0;
-        if (animeSlug != null && !animeSlug.isEmpty()) {
+        long remoteStartPosMs = (!hasConsumedRemoteStartPos) ? getIntent().getLongExtra("remoteStartPosMs", 0L) : 0L;
+        if (remoteStartPosMs > 0L) {
+            hasConsumedRemoteStartPos = true;
+            savedPos = remoteStartPosMs;
+        } else if (animeSlug != null && !animeSlug.isEmpty()) {
             android.content.SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
-            savedPos = prefs.getLong("progress_" + animeSlug + "_" + currentIndex, 0);
+            long localPos = prefs.getLong("progress_" + animeSlug + "_" + currentIndex, 0);
+            String curEpName = (names != null && currentIndex >= 0 && currentIndex < names.size()) ? names.get(currentIndex) : "";
+            long cloudPos = getCloudSyncedPositionMs(prefs, animeSlug, curEpName);
+            savedPos = Math.max(localPos, cloudPos);
         }
 
         if (savedPos > 0) {
@@ -1477,6 +1597,7 @@ public class PlayerActivity extends Activity {
 
         // Reset Skip Timestamps & Fetch fresh metadata
         resetSkipState();
+        detectHlsAdRangesAsync(currentVideoUrl);
         fetchAniSkipTimes();
 
         player.play();
@@ -2325,6 +2446,7 @@ public class PlayerActivity extends Activity {
         progressHandler.removeCallbacks(saveProgressRunnable);
         progressHandler.removeCallbacks(skipCheckerRunnable);
         progressHandler.removeCallbacks(statsCheckerRunnable);
+        progressHandler.removeCallbacks(hideSeekIndicatorRunnable);
         savePlaybackPosition();
         if (player != null) {
             player.pause();
@@ -2355,6 +2477,7 @@ public class PlayerActivity extends Activity {
         progressHandler.removeCallbacks(saveProgressRunnable);
         progressHandler.removeCallbacks(skipCheckerRunnable);
         progressHandler.removeCallbacks(statsCheckerRunnable);
+        progressHandler.removeCallbacks(hideSeekIndicatorRunnable);
         if (player != null) {
             player.release();
             player = null;
@@ -2486,11 +2609,18 @@ public class PlayerActivity extends Activity {
             }
 
             if (keyCode == KeyEvent.KEYCODE_BACK) {
+                if (isControllerVisible && playerView != null) {
+                    progressHandler.removeCallbacks(hideControllerRunnable);
+                    playerView.hideController();
+                    return true;
+                }
                 finish();
                 return true;
             }
 
-            resetControllerHideTimer();
+            if (isControllerVisible) {
+                resetControllerHideTimer();
+            }
 
             if (player != null && playerView != null) {
                 View topBar = findViewById(R.id.playerTopBar);
@@ -2498,6 +2628,30 @@ public class PlayerActivity extends Activity {
                 View controlsRoot = findViewById(R.id.playerControlsRoot);
 
                 boolean isSeekingOnly = isControllerVisible && (centerControls != null && centerControls.getVisibility() != View.VISIBLE);
+                boolean isSkipBtnVisible = skipButtonContainer != null && skipButtonContainer.getVisibility() == View.VISIBLE && btnSkipIntroOutro != null;
+
+                // When controller is visible, reach Skip Intro/Recap button via D-pad Right from center controls (not D-pad Down)
+                if (isControllerVisible && !isSeekingOnly && isSkipBtnVisible) {
+                    View focused = getCurrentFocus();
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focused != null) {
+                        View nextEpBtn = findViewById(R.id.btn_next_episode);
+                        boolean isRightmostCenterBtn = focused.getId() == R.id.btn_next_episode
+                                || (focused.getId() == R.id.exo_ffwd && (nextEpBtn == null || nextEpBtn.getVisibility() != View.VISIBLE));
+                        if (isRightmostCenterBtn) {
+                            btnSkipIntroOutro.requestFocus();
+                            return true;
+                        }
+                    } else if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && focused == btnSkipIntroOutro) {
+                        View nextEpBtn = findViewById(R.id.btn_next_episode);
+                        if (nextEpBtn != null && nextEpBtn.getVisibility() == View.VISIBLE) {
+                            nextEpBtn.requestFocus();
+                        } else {
+                            View ffwdBtn = findViewById(R.id.exo_ffwd);
+                            if (ffwdBtn != null) ffwdBtn.requestFocus();
+                        }
+                        return true;
+                    }
+                }
 
                 // If controller is visible and user presses DOWN from timeline or center controls, open episode shelf immediately
                 if (isControllerVisible && !isSeekingOnly && keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
@@ -2539,8 +2693,12 @@ public class PlayerActivity extends Activity {
                         return true;
                     }
 
-                    // Press OK / Enter / Space -> Show/Restore full controls & play/pause
+                    // Press OK / Enter / Space -> Execute Skip if Skip button is focused, otherwise show full controls & toggle play/pause
                     if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_SPACE) {
+                        if (isSkipBtnVisible && btnSkipIntroOutro.hasFocus()) {
+                            performManualSkip();
+                            return true;
+                        }
                         if (topBar != null) topBar.setVisibility(View.VISIBLE);
                         if (centerControls != null) centerControls.setVisibility(View.VISIBLE);
                         if (controlsRoot != null) controlsRoot.setBackgroundResource(R.drawable.bg_player_controls_scrim);
@@ -2553,21 +2711,20 @@ public class PlayerActivity extends Activity {
                         return true;
                     }
 
-                    // D-pad Left / Right -> Seek and only show progress bar (hide controls and center buttons), keep background transparent
+                    // D-pad Left / Right -> Seek directly WITHOUT showing player buttons, only show seek seconds HUD
                     if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                        if (topBar != null) topBar.setVisibility(View.INVISIBLE);
-                        if (centerControls != null) centerControls.setVisibility(View.INVISIBLE);
-                        if (controlsRoot != null) controlsRoot.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-                        
+                        long duration = player.getDuration();
+                        long newPos;
+                        int deltaSec;
                         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                            long newPos = Math.max(0, player.getCurrentPosition() - 10000);
-                            player.seekTo(newPos);
+                            newPos = Math.max(0, player.getCurrentPosition() - 10000);
+                            deltaSec = -10;
                         } else {
-                            long duration = player.getDuration();
-                            long newPos = duration > 0 ? Math.min(duration, player.getCurrentPosition() + 10000) : player.getCurrentPosition() + 10000;
-                            player.seekTo(newPos);
+                            newPos = duration > 0 ? Math.min(duration, player.getCurrentPosition() + 10000) : player.getCurrentPosition() + 10000;
+                            deltaSec = 10;
                         }
-                        playerView.showController();
+                        player.seekTo(newPos);
+                        showSeekIndicator(deltaSec, newPos, duration);
                         return true;
                     }
                 }

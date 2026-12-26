@@ -100,7 +100,7 @@ public class TMDbUtils {
             public void run() {
                 try {
                     String type = isTV ? "tv" : "movie";
-                    String urlVi = BASE_URL + "/" + type + "/" + id + "?api_key=" + API_KEY + "&language=vi-VN&append_to_response=credits,external_ids,videos";
+                    String urlVi = BASE_URL + "/" + type + "/" + id + "?api_key=" + API_KEY + "&language=vi-VN&append_to_response=credits,external_ids,videos&include_video_language=vi,en,null";
                     String jsonStr = NetworkUtils.fetchString(urlVi);
                     if (jsonStr == null || jsonStr.isEmpty()) {
                         throw new Exception("Empty TMDb response");
