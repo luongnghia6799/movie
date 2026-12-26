@@ -12,6 +12,7 @@ const ContinueWatching = lazy(() => import('./pages/ContinueWatching'));
 const MovieDetail = lazy(() => import('./pages/MovieDetail'));
 const Yugioh = lazy(() => import('./pages/Yugioh'));
 const Actor = lazy(() => import('./pages/Actor'));
+const Tonight = lazy(() => import('./pages/Tonight'));
 const SyncModal = lazy(() => import('./components/SyncModal'));
 import { 
   generateSyncCode, 
@@ -519,6 +520,17 @@ function App() {
                   watchHistory={watchHistory}
                   toggleWatchlist={toggleWatchlist}
                   onWatchEpisode={onWatchEpisode}
+                />
+              }
+            />
+            <Route
+              path="/tonight"
+              element={
+                <Tonight
+                  apiSource={apiSource}
+                  watchlist={watchlist}
+                  watchHistory={watchHistory}
+                  toggleWatchlist={toggleWatchlist}
                 />
               }
             />

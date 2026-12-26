@@ -10,7 +10,8 @@ import {
   Clock,
   Compass,
   Film,
-  User
+  User,
+  Sparkles
 } from 'lucide-react';
 import { searchMovies, searchActors } from '../services/api';
 
@@ -243,6 +244,12 @@ const Navbar = ({ apiSource, setApiSource, onOpenSync }) => {
               Phim ngắn
             </button>
             <button
+              className={`cinema-nav-link ${isActive('/tonight') ? 'active' : ''}`}
+              onClick={() => navigate('/tonight')}
+            >
+              Tối nay
+            </button>
+            <button
               className={`cinema-nav-link ${isActive('/continue-watching') ? 'active' : ''}`}
               onClick={() => navigate('/continue-watching')}
             >
@@ -345,6 +352,13 @@ const Navbar = ({ apiSource, setApiSource, onOpenSync }) => {
         >
           <Film size={19} />
           <span>Phim ngắn</span>
+        </button>
+        <button
+          className={`dock-item ${isActive('/tonight') ? 'active' : ''}`}
+          onClick={() => navigate('/tonight')}
+        >
+          <Sparkles size={19} />
+          <span>Tối nay</span>
         </button>
         <button
           className={`dock-item ${isActive('/continue-watching') ? 'active' : ''}`}

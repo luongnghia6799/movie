@@ -4857,6 +4857,490 @@ body.is-watching-video::before {
 }
 
 /* ==========================================================================
+   TONIGHT PAGE ("TỐI NAY XEM GÌ?" — SWIPE DECK & ROULETTE, ZERO-HEAT)
+   ========================================================================== */
+
+.tonight-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.tonight-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.tonight-mode-seg {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  gap: 4px;
+}
+
+.tonight-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 1.05rem;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.tonight-mode-btn.active {
+  background: var(--brand-gradient);
+  color: var(--text-on-accent);
+}
+
+.tonight-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.2rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+}
+
+.tonight-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.tonight-filter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 92px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.tonight-pills-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.tonight-pill {
+  padding: 0.38rem 0.82rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+
+.tonight-pill:hover {
+  border-color: var(--accent-border);
+  color: var(--text-main);
+}
+
+.tonight-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.tonight-toast {
+  position: fixed;
+  bottom: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9000;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1.1rem;
+  border-radius: 999px;
+  background: rgba(14, 12, 10, 0.94);
+  border: 1px solid rgba(212, 168, 83, 0.65);
+  color: #e8c77b;
+  font-size: 0.8rem;
+  font-weight: 600;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+
+.tonight-stage-empty {
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.tonight-stage-empty h3 {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  color: var(--text-main);
+}
+
+/* Swipe Deck */
+.tonight-swipe-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.35rem;
+  padding: 0.5rem 0 1rem;
+}
+
+.tonight-deck-stack {
+  position: relative;
+  width: min(330px, 86vw);
+  aspect-ratio: 2 / 3;
+}
+
+.tonight-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #141210;
+  border: 1px solid var(--accent-border);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.52);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tonight-card-top {
+  cursor: grab;
+  touch-action: none;
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+}
+
+.tonight-card-top.dragging {
+  cursor: grabbing;
+  transition: none;
+}
+
+.tonight-card-back {
+  pointer-events: none;
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.28s ease;
+}
+
+.tonight-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.tonight-card-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(9, 8, 7, 0.94) 0%,
+    rgba(9, 8, 7, 0.45) 36%,
+    transparent 68%
+  );
+  pointer-events: none;
+}
+
+.tonight-stamp {
+  position: absolute;
+  top: 26px;
+  z-index: 6;
+  padding: 0.35rem 0.8rem;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  border: 2px solid;
+  pointer-events: none;
+}
+
+.tonight-stamp.save {
+  left: 20px;
+  color: #e8c77b;
+  border-color: #e8c77b;
+  background: rgba(14, 12, 10, 0.72);
+  transform: rotate(-10deg);
+}
+
+.tonight-stamp.skip {
+  right: 20px;
+  color: #f87171;
+  border-color: #f87171;
+  background: rgba(14, 12, 10, 0.72);
+  transform: rotate(10deg);
+}
+
+.tonight-card-badges {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.tonight-badge {
+  padding: 0.2rem 0.52rem;
+  border-radius: 4px;
+  background: rgba(11, 10, 9, 0.78);
+  border: 1px solid rgba(244, 239, 230, 0.2);
+  color: #f4efe6;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.tonight-badge.gold {
+  border-color: rgba(212, 168, 83, 0.65);
+  color: #e8c77b;
+}
+
+.tonight-card-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 1.25rem 1.2rem 1.15rem;
+  pointer-events: none;
+}
+
+.tonight-card-title {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 600;
+  color: #f4efe6;
+  line-height: 1.15;
+  margin: 0;
+}
+
+.tonight-card-origin {
+  font-size: 0.8rem;
+  color: rgba(244, 239, 230, 0.72);
+  margin: 0.25rem 0 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tonight-card-counter {
+  margin-top: 0.5rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #e8c77b;
+  font-weight: 700;
+}
+
+.tonight-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.tonight-act-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.tonight-act-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.tonight-act-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.tonight-act-btn.mini {
+  width: 40px;
+  height: 40px;
+  color: var(--text-muted);
+}
+
+.tonight-act-btn.skip {
+  width: 52px;
+  height: 52px;
+  color: #e05252;
+  border-color: rgba(224, 82, 82, 0.35);
+}
+
+.tonight-act-btn.save {
+  width: 52px;
+  height: 52px;
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+
+.tonight-act-btn.play {
+  height: 48px;
+  padding: 0 1.45rem;
+  border: none;
+  background: var(--brand-gradient);
+  color: var(--text-on-accent);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tonight-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Roulette Mode */
+.tonight-roulette-stage {
+  display: flex;
+  justify-content: center;
+  padding: 0.5rem 0 1.5rem;
+}
+
+.tonight-roulette-card {
+  width: min(760px, 100%);
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  gap: 1.75rem;
+  align-items: center;
+  padding: 1.5rem;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.tonight-roulette-card.winner {
+  border-color: var(--accent);
+  box-shadow: 0 22px 54px rgba(212, 168, 83, 0.2);
+}
+
+.tonight-roulette-poster-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #141210;
+  border: 1px solid var(--border-color);
+}
+
+.tonight-roulette-card.spinning .tonight-roulette-poster-wrap {
+  border-color: var(--accent);
+}
+
+.tonight-roulette-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tonight-winner-ribbon {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.6rem;
+  border-radius: 6px;
+  background: var(--brand-gradient);
+  color: var(--text-on-accent);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tonight-roulette-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.tonight-roulette-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.65rem, 3vw, 2.25rem);
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.15;
+  margin: 0;
+}
+
+.tonight-roulette-origin {
+  font-size: 0.88rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.tonight-roulette-meta {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.tonight-roulette-btns {
+  display: flex;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  margin-top: 0.65rem;
+}
+
+@media (max-width: 680px) {
+  .tonight-roulette-card {
+    grid-template-columns: 1fr;
+    text-align: center;
+    padding: 1.2rem;
+  }
+
+  .tonight-roulette-poster-wrap {
+    max-width: 210px;
+    margin: 0 auto;
+  }
+
+  .tonight-roulette-meta,
+  .tonight-roulette-btns {
+    justify-content: center;
+  }
+}
+
+/* ==========================================================================
    COMPACT LUXURY SYNC MODAL (BENTO NO-SCROLL LAYOUT)
    ========================================================================== */
 
