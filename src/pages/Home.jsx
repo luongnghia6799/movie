@@ -3,7 +3,26 @@ import { useNavigate } from 'react-router-dom';
 import { Play, Info, ChevronLeft, ChevronRight } from 'lucide-react';
 import MovieRow from '../components/MovieRow';
 import GenreRankings from '../components/GenreRankings';
-import { fetchMovies, fetchMovieDetails } from '../services/api';
+import { fetchMovies, fetchMovieDetails, fetchMoviesByGenre } from '../services/api';
+
+const GENRE_NAME_TO_SLUG = {
+  'hành động': 'hanh-dong',
+  'phiêu lưu': 'phieu-luu',
+  'hoạt hình': 'hoat-hinh',
+  'tình cảm': 'tinh-cam',
+  'hài hước': 'hai-huoc',
+  'kinh dị': 'kinh-di',
+  'viễn tưởng': 'vien-tuong',
+  'khoa học': 'khoa-hoc',
+  'tâm lý': 'tam-ly',
+  'cổ trang': 'co-trang',
+  'hình sự': 'hinh-su',
+  'bí ẩn': 'bi-an',
+  'chính kịch': 'chinh-kich',
+  'giả tưởng': 'gia-tuong',
+  'võ thuật': 'vo-thuat',
+  'chiến tranh': 'chien-tranh'
+};
 
 const Home = ({ apiSource, watchlist = [], watchHistory = [], onWatchEpisode }) => {
   const navigate = useNavigate();
@@ -12,6 +31,8 @@ const Home = ({ apiSource, watchlist = [], watchHistory = [], onWatchEpisode }) 
   const [error, setError] = useState(null);
   const [featuredMovies, setFeaturedMovies] = useState([]);
   const [newReleases, setNewReleases] = useState([]);
+  const [recommendedMovies, setRecommendedMovies] = useState([]);
+  const [recommendedReason, setRecommendedReason] = useState('');
   const [activeHeroIndex, setActiveHeroIndex] = useState(0);
 
   // Double-buffering states for smooth background transitions
@@ -57,6 +78,37 @@ const Home = ({ apiSource, watchlist = [], watchHistory = [], onWatchEpisode }) 
         if (active) {
           setFeaturedMovies(detailedList);
           setActiveHeroIndex(0);
+
+          // Personalized "Vì bạn vừa xem..." recommendations from top 3 recent watchHistory genres
+          if (watchHistory && watchHistory.length > 0 && detailedList.length > 0) {
+            const genreCounts = {};
+            detailedList.slice(0, 3).forEach((m) => {
+              (m.category || []).forEach((cat) => {
+                const key = String(cat || '').trim().toLowerCase();
+                if (GENRE_NAME_TO_SLUG[key]) {
+                  genreCounts[key] = (genreCounts[key] || 0) + 1;
+                }
+              });
+            });
+            const topGenre = Object.entries(genreCounts).sort((a, b) => b[1] - a[1])[0]?.[0];
+            if (topGenre && GENRE_NAME_TO_SLUG[topGenre]) {
+              const watchedSlugs = new Set(watchHistory.map((w) => w.slug));
+              fetchMoviesByGenre(apiSource, GENRE_NAME_TO_SLUG[topGenre], 1)
+                .then((res) => {
+                  if (!active) return;
+                  const picks = (res?.items || [])
+                    .filter((item) => !watchedSlugs.has(item.slug))
+                    .slice(0, 14);
+                  setRecommendedMovies(picks);
+                  setRecommendedReason(detailedList[0]?.name || '');
+                })
+                .catch(() => {});
+            }
+          } else {
+            setRecommendedMovies([]);
+            setRecommendedReason('');
+          }
+
           if (detailedList.length > 0) {
             const firstBg = detailedList[0].thumbUrl || detailedList[0].posterUrl || '';
             setBg1(firstBg);
@@ -331,6 +383,15 @@ const Home = ({ apiSource, watchlist = [], watchHistory = [], onWatchEpisode }) 
 
       {/* Curated Editorial Rows & Spotlight */}
       <div className="home-editorial-body">
+        {recommendedMovies.length > 0 && (
+          <MovieRow
+            eyebrow={recommendedReason ? `Vì bạn vừa xem ${recommendedReason}` : 'Dành riêng cho bạn'}
+            title="Gợi Ý Đúng Gu Của Bạn"
+            movies={recommendedMovies}
+            onMovieSelect={handleMovieSelect}
+          />
+        )}
+
         <MovieRow
           eyebrow="Mới ra mắt"
           title="Phim Mới Cập Nhật"

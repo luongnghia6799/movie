@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Play, Plus, Check, Clock, Calendar, LayoutGrid, Rows3, X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Play, Plus, Check, Clock, Calendar, LayoutGrid, Rows3, X, ChevronLeft, ChevronRight, ExternalLink, Tv } from 'lucide-react';
 import { fetchMovieDetails, searchMovies, fetchEpisodePreview, fetchShowEpisodesMap } from '../services/api';
-import CustomPlayer from '../components/CustomPlayer';
+import { isFirebaseValid, sendRemotePlayToTV } from '../services/firebase';
 import MovieCard from '../components/MovieCard';
 import CustomSelect from '../components/CustomSelect';
+
+const CustomPlayer = lazy(() => import('../components/CustomPlayer'));
 
 // Arc constants for One Piece and Naruto
 const ONE_PIECE_ARCS = [
@@ -39,8 +41,66 @@ const NARUTO_SHIPPUDEN_ARCS = [
 ];
 
 const getEpisodeNumber = (name) => {
-  const match = name.match(/\d+/);
+  if (!name) return null;
+  const match = String(name).match(/\d+/);
   return match ? parseInt(match[0], 10) : null;
+};
+
+// Bulletproof episode matcher across TV App & Web (matches exact slug, exact name, or normalized episode number across servers)
+const findSavedServerAndEpisode = (servers, savedHistory) => {
+  if (!servers || servers.length === 0 || !savedHistory) {
+    return { serverIdx: 0, episodeIdx: -1 };
+  }
+
+  const targetSlug = (savedHistory.lastEpisodeSlug || '').trim().toLowerCase();
+  const targetName = (savedHistory.lastEpisodeName || '').trim().toLowerCase();
+  const targetNum =
+    getEpisodeNumber(savedHistory.lastEpisodeName) ??
+    getEpisodeNumber(savedHistory.lastEpisodeSlug);
+
+  const matchEpisodeInList = (eps = []) => {
+    if (!eps.length) return -1;
+    // 1. Exact slug match
+    if (targetSlug) {
+      const bySlug = eps.findIndex((e) => (e.slug || '').trim().toLowerCase() === targetSlug);
+      if (bySlug !== -1) return bySlug;
+    }
+    // 2. Exact name match
+    if (targetName) {
+      const byName = eps.findIndex((e) => (e.name || '').trim().toLowerCase() === targetName);
+      if (byName !== -1) return byName;
+    }
+    // 3. Normalized numeric episode match (e.g., TV "Tập 50" / "50" vs Web "tap-050" / "Tập 50")
+    if (targetNum !== null) {
+      const byNum = eps.findIndex(
+        (e) => getEpisodeNumber(e.name) === targetNum || getEpisodeNumber(e.slug) === targetNum
+      );
+      if (byNum !== -1) return byNum;
+    }
+    return -1;
+  };
+
+  // Prefer saved serverName first (exact or partial case-insensitive match)
+  const savedSrvLower = (savedHistory.serverName || '').trim().toLowerCase();
+  const preferredIdx = savedSrvLower
+    ? servers.findIndex((s) => {
+        const sn = (s.serverName || '').trim().toLowerCase();
+        return sn === savedSrvLower || sn.includes(savedSrvLower) || savedSrvLower.includes(sn);
+      })
+    : 0;
+
+  if (preferredIdx !== -1) {
+    const epIdx = matchEpisodeInList(servers[preferredIdx]?.episodes);
+    if (epIdx !== -1) return { serverIdx: preferredIdx, episodeIdx: epIdx };
+  }
+
+  // Fallback: search all servers for the episode (handles TV vs Web server name differences)
+  for (let i = 0; i < servers.length; i++) {
+    const epIdx = matchEpisodeInList(servers[i]?.episodes);
+    if (epIdx !== -1) return { serverIdx: i, episodeIdx: epIdx };
+  }
+
+  return { serverIdx: preferredIdx !== -1 ? preferredIdx : 0, episodeIdx: -1 };
 };
 
 // Extractor to find base series name (e.g. "Đao Kiếm Thần Vực (Phần 1)" -> "Đao Kiếm Thần Vực")
@@ -60,9 +120,10 @@ const formatTime = (seconds) => {
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
-const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWatchEpisode, apiSource }) => {
+const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWatchEpisode, apiSource, syncCode }) => {
   const { source: routeSource, slug } = useParams();
   const navigate = useNavigate();
+  const [tvSentStatus, setTvSentStatus] = useState('');
 
   const movieSource = routeSource || apiSource || 'kkphim';
   const normalizeAllowedSource = (src) =>
@@ -331,19 +392,15 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
             navigate(`/movie/${activeSource}/${activeSlug}`, { replace: true });
           }
           
-          // Pre-select server and episode based on watch history if available
-          const savedHistory = watchHistory.find(item => item.slug === activeSlug && item.source === activeSource);
-          if (savedHistory && data.servers && data.servers.length > 0) {
-            const serverIdx = data.servers.findIndex(s => s.serverName === savedHistory.serverName);
-            const activeSrvIdx = serverIdx !== -1 ? serverIdx : 0;
-            const episodeIdx = data.servers[activeSrvIdx].episodes.findIndex(e => e.slug === savedHistory.lastEpisodeSlug);
-            
-            setActiveServerIdx(activeSrvIdx);
-            if (episodeIdx !== -1) {
-              setActiveEpisodeIdx(episodeIdx);
-            } else {
-              setActiveEpisodeIdx(-1);
-            }
+          // Pre-select server and episode based on watch history (works across TV & Web formats)
+          const matchedHistory = watchHistory.find(
+            (item) => item.slug === activeSlug && (item.source === activeSource || !item.source)
+          );
+          if (matchedHistory && data.servers && data.servers.length > 0) {
+            const { serverIdx: foundSrvIdx, episodeIdx: foundEpIdx } =
+              findSavedServerAndEpisode(data.servers, matchedHistory);
+            setActiveServerIdx(foundSrvIdx);
+            setActiveEpisodeIdx(foundEpIdx);
           } else {
             setActiveServerIdx(0);
             setActiveEpisodeIdx(-1);
@@ -434,6 +491,33 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
     setShouldScroll(true);
     setActiveServerIdx(serverIdx);
     setActiveEpisodeIdx(episodeIdx);
+  };
+
+  const handleCastToTV = async () => {
+    if (!details || !isFirebaseValid || !syncCode) return;
+    const ep =
+      activeEpisodeIdx !== -1
+        ? details.servers[activeServerIdx]?.episodes[activeEpisodeIdx]
+        : details.servers[activeServerIdx]?.episodes?.[0];
+    if (!ep) return;
+
+    const epStorageKey = `watch-progress:${details.name}:${ep.name}`;
+    const savedTime = parseFloat(localStorage.getItem(epStorageKey) || '0') || 0;
+
+    setTvSentStatus('sending');
+    const ok = await sendRemotePlayToTV(syncCode, {
+      slug: details.slug,
+      name: details.name,
+      source: currentSource,
+      posterUrl: details.posterUrl || details.thumbUrl || '',
+      serverName: details.servers[activeServerIdx]?.serverName || 'Vietsub',
+      episodeSlug: ep.slug,
+      episodeName: ep.name,
+      linkM3u8: ep.linkM3u8 || '',
+      currentTime: savedTime
+    });
+    setTvSentStatus(ok ? 'sent' : 'error');
+    setTimeout(() => setTvSentStatus(''), 2600);
   };
 
   const confirmResume = () => {
@@ -641,6 +725,13 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
             <div className="detail-player-section-wrapper">
               <div ref={playerRef} className="detail-video-player-container">
                 {details.servers[activeServerIdx].episodes[activeEpisodeIdx].linkM3u8 ? (
+                  <Suspense
+                    fallback={
+                      <div className="loading-screen" style={{ minHeight: '100%' }}>
+                        <div className="spinner"></div>
+                      </div>
+                    }
+                  >
                   <CustomPlayer
                     src={details.servers[activeServerIdx].episodes[activeEpisodeIdx].linkM3u8}
                     linkEmbed={details.servers[activeServerIdx].episodes[activeEpisodeIdx].linkEmbed}
@@ -664,6 +755,7 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
                     playerMode={playerMode}
                     onChangePlayerMode={handleChangePlayerMode}
                   />
+                  </Suspense>
                 ) : (
                   <iframe
                     src={details.servers[activeServerIdx].episodes[activeEpisodeIdx].linkEmbed}
@@ -723,6 +815,23 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
                         Mở trình phát gốc
                       </a>
                     )}
+                  {isFirebaseValid && syncCode && details.source !== 'phimngan' && (
+                    <button
+                      type="button"
+                      className={`detail-btn-watchlist ${tvSentStatus === 'sent' ? 'active' : ''}`}
+                      onClick={handleCastToTV}
+                      title="Gửi lệnh mở phim này ngay trên TV app cùng tài khoản Firebase"
+                    >
+                      <Tv size={17} />
+                      <span>
+                        {tvSentStatus === 'sending'
+                          ? 'Đang gửi...'
+                          : tvSentStatus === 'sent'
+                            ? 'Đã gửi lên TV'
+                            : 'Mở trên TV'}
+                      </span>
+                    </button>
+                  )}
                   {toggleWatchlist && (
                     <button
                       className={`detail-btn-watchlist ${isInWatchlist ? 'active' : ''}`}
@@ -810,10 +919,9 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
                           className="detail-btn-play"
                           onClick={() => {
                             if (savedHistory) {
-                              const serverIdx = details.servers.findIndex(s => s.serverName === savedHistory.serverName);
-                              const activeSrvIdx = serverIdx !== -1 ? serverIdx : 0;
-                              const episodeIdx = details.servers[activeSrvIdx].episodes.findIndex(e => e.slug === savedHistory.lastEpisodeSlug);
-                              handlePlayEpisode(serverIdx !== -1 ? serverIdx : 0, episodeIdx !== -1 ? episodeIdx : 0);
+                              const { serverIdx: foundSrvIdx, episodeIdx: foundEpIdx } =
+                                findSavedServerAndEpisode(details.servers, savedHistory);
+                              handlePlayEpisode(foundSrvIdx, foundEpIdx !== -1 ? foundEpIdx : 0);
                             } else {
                               handlePlayEpisode(0, 0);
                             }
@@ -825,7 +933,24 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
                       )
                     )}
                     
-                    {toggleWatchlist && (
+                    {isFirebaseValid && syncCode && details.source !== 'phimngan' && (
+                    <button
+                      type="button"
+                      className={`detail-btn-watchlist ${tvSentStatus === 'sent' ? 'active' : ''}`}
+                      onClick={handleCastToTV}
+                      title="Gửi lệnh mở phim này ngay trên TV app cùng tài khoản Firebase"
+                    >
+                      <Tv size={17} />
+                      <span>
+                        {tvSentStatus === 'sending'
+                          ? 'Đang gửi...'
+                          : tvSentStatus === 'sent'
+                            ? 'Đã gửi lên TV'
+                            : 'Mở trên TV'}
+                      </span>
+                    </button>
+                  )}
+                  {toggleWatchlist && (
                       <button
                         className={`detail-btn-watchlist ${isInWatchlist ? 'active' : ''}`}
                         onClick={() => toggleWatchlist(details)}

@@ -4460,6 +4460,190 @@ body.is-watching-video::before {
   color: #0b0a09;
 }
 
+/* Up Next Countdown Card (zero blur, mounted only in final 15s) */
+.luxury-upnext-card {
+  position: absolute;
+  right: 18px;
+  bottom: 78px;
+  z-index: 26;
+  width: min(300px, calc(100% - 36px));
+  padding: 0.9rem 1rem;
+  border-radius: var(--radius-md);
+  background: rgba(14, 12, 10, 0.94);
+  border: 1px solid rgba(212, 168, 83, 0.45);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.luxury-upnext-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.luxury-upnext-eyebrow {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #e8c77b;
+}
+
+.luxury-upnext-name {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #f4efe6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.luxury-upnext-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.luxury-upnext-play {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.48rem 0.75rem;
+  border-radius: 5px;
+  border: none;
+  background: #d4a853;
+  color: #0b0a09;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.luxury-upnext-cancel {
+  padding: 0.48rem 0.75rem;
+  border-radius: 5px;
+  border: 1px solid rgba(244, 239, 230, 0.2);
+  background: transparent;
+  color: #d2cabd;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Watchlist Curated Lists & New Episode Badge */
+.watchlist-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+}
+
+.watchlist-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.48rem 0.95rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.watchlist-filter-pill:hover {
+  border-color: var(--accent-border);
+  color: var(--text-main);
+}
+
+.watchlist-filter-pill.active {
+  background: var(--brand-gradient);
+  border-color: transparent;
+  color: var(--text-on-accent);
+}
+
+.watchlist-filter-count {
+  font-size: 0.7rem;
+  opacity: 0.78;
+}
+
+.watchlist-new-ep-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.24rem 0.55rem;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #e8c77b 0%, #b88a32 100%);
+  color: #0e0c09;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.watchlist-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.45rem;
+}
+
+.watchlist-mini-tag {
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+
+.watchlist-mini-tag:hover {
+  border-color: var(--accent-border);
+  color: var(--text-main);
+}
+
+.watchlist-mini-tag.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.context-menu-item-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.85rem;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 0.8rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 5px;
+}
+
+.context-menu-item-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 /* ==========================================================================
    COMPACT LUXURY SYNC MODAL (BENTO NO-SCROLL LAYOUT)
    ========================================================================== */

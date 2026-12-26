@@ -1,17 +1,18 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Home from './pages/Home';
-import Browse from './pages/Browse';
-import Search from './pages/Search';
-import Watchlist from './pages/Watchlist';
-import ContinueWatching from './pages/ContinueWatching';
-import MovieDetail from './pages/MovieDetail';
-import Yugioh from './pages/Yugioh';
-import Actor from './pages/Actor';
-import SyncModal from './components/SyncModal';
 import CustomCursor from './components/CustomCursor';
 import ScrollToTopProgress from './components/ScrollToTopProgress';
+
+const Browse = lazy(() => import('./pages/Browse'));
+const Search = lazy(() => import('./pages/Search'));
+const Watchlist = lazy(() => import('./pages/Watchlist'));
+const ContinueWatching = lazy(() => import('./pages/ContinueWatching'));
+const MovieDetail = lazy(() => import('./pages/MovieDetail'));
+const Yugioh = lazy(() => import('./pages/Yugioh'));
+const Actor = lazy(() => import('./pages/Actor'));
+const SyncModal = lazy(() => import('./components/SyncModal'));
 import { 
   generateSyncCode, 
   saveUserData, 
@@ -381,6 +382,20 @@ function App() {
     });
   }, [pushToCloud]);
 
+  // Update curated list tag for a watchlist movie (explicit user action -> sync to Cloud)
+  const updateWatchlistTag = useCallback((movie, tag) => {
+    if (!movie) return;
+    setWatchlist((prev) => {
+      const next = prev.map((item) =>
+        item.slug === movie.slug && item.source === movie.source
+          ? { ...item, listTag: tag || '' }
+          : item
+      );
+      pushToCloud(next, watchHistoryRef.current);
+      return next;
+    });
+  }, [pushToCloud]);
+
   // Remove movie from Continue Watching list (explicit user action -> sync to Cloud)
   const removeFromWatchHistory = useCallback((slug, source) => {
     setWatchHistory((prev) => {
@@ -443,6 +458,13 @@ function App() {
         />
         
         <main className="main-content">
+          <Suspense
+            fallback={
+              <div className="loading-screen">
+                <div className="spinner"></div>
+              </div>
+            }
+          >
           <Routes>
             <Route
               path="/"
@@ -498,7 +520,9 @@ function App() {
               element={
                 <Watchlist
                   watchlist={watchlist}
+                  watchHistory={watchHistory}
                   toggleWatchlist={toggleWatchlist}
+                  updateWatchlistTag={updateWatchlistTag}
                   apiSource={apiSource}
                 />
               }
@@ -512,6 +536,7 @@ function App() {
                   toggleWatchlist={toggleWatchlist}
                   onWatchEpisode={onWatchEpisode}
                   apiSource={apiSource}
+                  syncCode={syncCode}
                 />
               }
             />
@@ -542,17 +567,20 @@ function App() {
               }
             />
           </Routes>
+          </Suspense>
         </main>
 
         {isSyncOpen && (
-          <SyncModal
-            watchlist={watchlist}
-            watchHistory={watchHistory}
-            syncCode={syncCode}
-            setSyncCode={setSyncCode}
-            currentUser={currentUser}
-            onClose={() => setIsSyncOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <SyncModal
+              watchlist={watchlist}
+              watchHistory={watchHistory}
+              syncCode={syncCode}
+              setSyncCode={setSyncCode}
+              currentUser={currentUser}
+              onClose={() => setIsSyncOpen(false)}
+            />
+          </Suspense>
         )}
 
         <ScrollToTopProgress />

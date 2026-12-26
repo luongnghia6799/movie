@@ -155,4 +155,27 @@ export const onAuthChange = (callback) => {
   return onAuthStateChanged(auth, callback);
 };
 
+// Send Remote Play command to TV via Firestore (users/{syncKey}.remotePlay)
+export const sendRemotePlayToTV = async (syncKey, payload) => {
+  if (!db || !syncKey) return false;
+  try {
+    const docRef = doc(db, 'users', syncKey);
+    await setDoc(
+      docRef,
+      {
+        remotePlay: {
+          ...payload,
+          triggeredAt: Date.now()
+        },
+        updatedAt: new Date().toISOString()
+      },
+      { merge: true }
+    );
+    return true;
+  } catch (err) {
+    console.error('Error sending remote play to TV:', err);
+    return false;
+  }
+};
+
 export { db, auth, isFirebaseValid };

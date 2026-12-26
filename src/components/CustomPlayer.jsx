@@ -22,7 +22,8 @@ import {
   Image as ImageIcon,
   Hash,
   Lock,
-  Unlock
+  Unlock,
+  PictureInPicture2
 } from 'lucide-react';
 import { fetchSkipTimes, fetchShowEpisodesMap } from '../services/api';
 
@@ -74,10 +75,22 @@ const CustomPlayer = ({
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [showControls, setShowControls] = useState(true);
-  const [isMuted, setIsMuted] = useState(false);
-  const [volume, setVolume] = useState(1);
-  const [playbackRate, setPlaybackRate] = useState(1);
+  const [isMuted, setIsMuted] = useState(
+    () => localStorage.getItem('player_muted') === 'true'
+  );
+  const [volume, setVolume] = useState(() => {
+    const saved = parseFloat(localStorage.getItem('player_volume') || '1');
+    return isFinite(saved) && saved >= 0 && saved <= 1 ? saved : 1;
+  });
+  const [playbackRate, setPlaybackRate] = useState(() => {
+    const saved = parseFloat(localStorage.getItem('player_playback_rate') || '1');
+    return PLAYBACK_RATES.includes(saved) ? saved : 1;
+  });
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isPiPSupported, setIsPiPSupported] = useState(false);
+  const [upNextCountdown, setUpNextCountdown] = useState(null); // number | null
+  const upNextDismissedRef = useRef(false);
+  const nextEpPreloadedRef = useRef('');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isEpisodesOpen, setIsEpisodesOpen] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
@@ -305,7 +318,34 @@ const CustomPlayer = ({
     skipFetchedForSrcRef.current = '';
     setIsSettingsOpen(false);
     setIsEpisodesOpen(false);
+    setUpNextCountdown(null);
+    upNextDismissedRef.current = false;
+    nextEpPreloadedRef.current = '';
   }, [src, currentEpisodeName, movieTitle, originTitle]);
+
+  // Detect Picture-in-Picture support (Desktop Chrome/Edge/Safari + iPadOS Safari)
+  useEffect(() => {
+    const video = videoRef.current;
+    const supported = Boolean(
+      document.pictureInPictureEnabled ||
+        (video && typeof video.webkitSupportsPresentationMode === 'function' && video.webkitSupportsPresentationMode('picture-in-picture'))
+    );
+    setIsPiPSupported(supported);
+  }, [src, playerMode]);
+
+  // Up Next countdown ticker (only runs in last ~15s when Up Next card is open)
+  useEffect(() => {
+    if (upNextCountdown === null) return;
+    if (upNextCountdown <= 0) {
+      setUpNextCountdown(null);
+      if (hasNextEpisode && onNextEpisode) onNextEpisode();
+      return;
+    }
+    const timer = setTimeout(() => {
+      setUpNextCountdown((prev) => (prev === null ? null : prev - 1));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [upNextCountdown, hasNextEpisode, onNextEpisode]);
 
   // Cleanup timers on unmount
   useEffect(() => {
@@ -474,7 +514,13 @@ const CustomPlayer = ({
   }, [playerMode]);
 
   const handleLoadedMetadata = async (e) => {
-    const videoDuration = e.currentTarget?.duration || 0;
+    const video = e.currentTarget;
+    const videoDuration = video?.duration || 0;
+    if (video) {
+      video.playbackRate = playbackRate || 1;
+      video.volume = volume;
+      video.muted = isMuted;
+    }
     syncProgressDOM();
 
     const fetchKey = `${src}::${currentEpisodeName}`;
@@ -544,6 +590,7 @@ const CustomPlayer = ({
     const nextMuted = !video.muted;
     video.muted = nextMuted;
     setIsMuted(nextMuted);
+    localStorage.setItem('player_muted', String(nextMuted));
     wakeControls();
   };
 
@@ -555,14 +602,37 @@ const CustomPlayer = ({
     video.muted = val === 0;
     setVolume(val);
     setIsMuted(val === 0);
+    localStorage.setItem('player_volume', String(val));
+    localStorage.setItem('player_muted', String(val === 0));
   };
 
   const handleRateChange = (rate) => {
     const video = videoRef.current;
     if (video) video.playbackRate = rate;
     setPlaybackRate(rate);
+    localStorage.setItem('player_playback_rate', String(rate));
     setIsSettingsOpen(false);
     wakeControls();
+  };
+
+  const togglePiP = async () => {
+    const video = videoRef.current;
+    if (!video) return;
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+      } else if (document.pictureInPictureEnabled && typeof video.requestPictureInPicture === 'function') {
+        await video.requestPictureInPicture();
+      } else if (typeof video.webkitSetPresentationMode === 'function') {
+        const nextMode =
+          video.webkitPresentationMode === 'picture-in-picture'
+            ? 'inline'
+            : 'picture-in-picture';
+        video.webkitSetPresentationMode(nextMode);
+      }
+    } catch {
+      // ignore PiP rejection
+    }
   };
 
   const toggleFullscreen = () => {
@@ -905,6 +975,32 @@ const CustomPlayer = ({
     if (nextSkipKey !== skipButtonKeyRef.current) {
       skipButtonKeyRef.current = nextSkipKey;
       setSkipButton(nextSkipPayload);
+    }
+
+    // Preload next episode manifest silently at >= 85% progress for instant Next Episode
+    if (
+      hasNextEpisode &&
+      duration > 60 &&
+      currentTime / duration >= 0.85 &&
+      episodes[activeEpisodeIdx + 1]?.linkM3u8
+    ) {
+      const nextUrl = episodes[activeEpisodeIdx + 1].linkM3u8;
+      if (nextEpPreloadedRef.current !== nextUrl) {
+        nextEpPreloadedRef.current = nextUrl;
+        fetch(nextUrl, { mode: 'cors', credentials: 'omit' }).catch(() => {});
+      }
+    }
+
+    // Show Up Next countdown card in final 15s (zero overhead until end of episode)
+    if (
+      hasNextEpisode &&
+      !upNextDismissedRef.current &&
+      duration > 90 &&
+      duration - currentTime <= 15 &&
+      duration - currentTime > 1 &&
+      upNextCountdown === null
+    ) {
+      setUpNextCountdown(10);
     }
 
     // Save watch progress every 15s (3x less flash I/O on iPad/phone)
@@ -1353,6 +1449,18 @@ const CustomPlayer = ({
                   )}
                 </div>
 
+                {isPiPSupported && (
+                  <button
+                    type="button"
+                    className="luxury-ctrl-btn"
+                    onClick={togglePiP}
+                    title="Hình trong hình (Picture-in-Picture)"
+                    aria-label="Picture-in-Picture"
+                  >
+                    <PictureInPicture2 size={17} />
+                  </button>
+                )}
+
                 <button
                   type="button"
                   className="luxury-ctrl-btn"
@@ -1492,6 +1600,41 @@ const CustomPlayer = ({
                 </button>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Up Next Countdown Card (only mounted in final 15s -> 0 GPU cost during playback) */}
+      {upNextCountdown !== null && hasNextEpisode && onNextEpisode && (
+        <div className="luxury-upnext-card" onClick={(e) => e.stopPropagation()}>
+          <div className="luxury-upnext-meta">
+            <span className="luxury-upnext-eyebrow">Tập tiếp theo sau {upNextCountdown}s</span>
+            <span className="luxury-upnext-name">
+              {episodes[activeEpisodeIdx + 1]?.name || 'Tập kế tiếp'}
+            </span>
+          </div>
+          <div className="luxury-upnext-actions">
+            <button
+              type="button"
+              className="luxury-upnext-play"
+              onClick={() => {
+                setUpNextCountdown(null);
+                onNextEpisode();
+              }}
+            >
+              <Play size={13} fill="currentColor" />
+              <span>Phát ngay</span>
+            </button>
+            <button
+              type="button"
+              className="luxury-upnext-cancel"
+              onClick={() => {
+                upNextDismissedRef.current = true;
+                setUpNextCountdown(null);
+              }}
+            >
+              Hủy
+            </button>
           </div>
         </div>
       )}
