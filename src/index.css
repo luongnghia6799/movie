@@ -4644,6 +4644,67 @@ body.is-watching-video::before {
   color: var(--accent);
 }
 
+/* Hover Trailer Preview on MovieCard (PC only) */
+.card-trailer-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: #000;
+  overflow: hidden;
+  animation: fadeIn 0.25s ease;
+}
+
+.card-trailer-iframe {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 240%;
+  height: 112%;
+  transform: translate(-50%, -50%);
+  border: 0;
+  pointer-events: none;
+}
+
+.card-trailer-badge {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  z-index: 5;
+  padding: 0.18rem 0.48rem;
+  border-radius: 4px;
+  background: rgba(11, 10, 9, 0.84);
+  border: 1px solid rgba(212, 168, 83, 0.55);
+  color: #e8c77b;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.card-trailer-mute-btn {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  z-index: 6;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(244, 239, 230, 0.28);
+  background: rgba(11, 10, 9, 0.82);
+  color: #f4efe6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.card-trailer-mute-btn:hover {
+  border-color: #d4a853;
+  color: #e8c77b;
+}
+
 /* ==========================================================================
    COMPACT LUXURY SYNC MODAL (BENTO NO-SCROLL LAYOUT)
    ========================================================================== */

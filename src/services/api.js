@@ -210,9 +210,35 @@ export const normalizeMovieDetail = (data, source) => {
     director: Array.isArray(movie?.director) ? movie.director : (movie?.director ? [movie.director] : []),
     category: categoryList,
     country: countryList,
+    trailerUrl: movie?.trailer_url || '',
     servers: servers,
     source: source
   };
+};
+
+export const extractYouTubeId = (url) => {
+  if (!url || typeof url !== 'string') return null;
+  const match = url.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/
+  );
+  return match ? match[1] : null;
+};
+
+const trailerIdCache = new Map();
+
+export const fetchMovieTrailerId = async (source, slug) => {
+  if (!slug || source === 'phimngan') return null;
+  const key = `${source || 'kkphim'}:${slug}`;
+  if (trailerIdCache.has(key)) return trailerIdCache.get(key);
+  try {
+    const detail = await fetchMovieDetails(source || 'kkphim', slug);
+    const ytId = extractYouTubeId(detail?.trailerUrl);
+    trailerIdCache.set(key, ytId);
+    return ytId;
+  } catch {
+    trailerIdCache.set(key, null);
+    return null;
+  }
 };
 
 export const fetchMovies = async (source, page = 1) => {
