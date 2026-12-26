@@ -205,40 +205,6 @@ const CustomPlayer = ({
     isLockedRef.current = isLocked;
   }, [isLocked]);
 
-  const showUnlockTemporarily = useCallback(() => {
-    setShowUnlockBtn(true);
-    if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current);
-    unlockTimerRef.current = setTimeout(() => {
-      setShowUnlockBtn(false);
-    }, 2600);
-  }, []);
-
-  const lockPlayer = useCallback(() => {
-    setIsLocked(true);
-    setIsSettingsOpen(false);
-    setIsEpisodesOpen(false);
-    setShowControls(false);
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    showUnlockTemporarily();
-  }, [showUnlockTemporarily]);
-
-  const unlockPlayer = useCallback(() => {
-    setIsLocked(false);
-    setShowUnlockBtn(false);
-    if (unlockTimerRef.current) {
-      clearTimeout(unlockTimerRef.current);
-      unlockTimerRef.current = null;
-    }
-    setShowControls(true);
-    requestAnimationFrame(syncProgressDOM);
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    hideTimerRef.current = setTimeout(() => {
-      if (isPlayingRef.current && !isSettingsOpenRef.current && !isEpisodesOpenRef.current) {
-        setShowControls(false);
-      }
-    }, 3500);
-  }, [syncProgressDOM]);
-
   const isAppleDevice =
     /iPad|iPhone|iPod|Macintosh/i.test(navigator.userAgent) ||
     (navigator.maxTouchPoints > 1 && /Mac/i.test(navigator.platform));
@@ -284,6 +250,35 @@ const CustomPlayer = ({
       }
     }, 3500);
   }, []);
+
+  const showUnlockTemporarily = useCallback(() => {
+    setShowUnlockBtn(true);
+    if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current);
+    unlockTimerRef.current = setTimeout(() => {
+      setShowUnlockBtn(false);
+    }, 2600);
+  }, []);
+
+  const lockPlayer = useCallback(() => {
+    setIsLocked(true);
+    setIsSettingsOpen(false);
+    setIsEpisodesOpen(false);
+    setShowControls(false);
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    showUnlockTemporarily();
+  }, [showUnlockTemporarily]);
+
+  const unlockPlayer = useCallback(() => {
+    setIsLocked(false);
+    setShowUnlockBtn(false);
+    if (unlockTimerRef.current) {
+      clearTimeout(unlockTimerRef.current);
+      unlockTimerRef.current = null;
+    }
+    setShowControls(true);
+    requestAnimationFrame(syncProgressDOM);
+    scheduleHideControls();
+  }, [syncProgressDOM, scheduleHideControls]);
 
   const wakeControls = useCallback(() => {
     setShowControls(true);
