@@ -1,0 +1,388 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="380dp"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/bg_luxury_dialog"
+    android:padding="20dp">
+
+    <!-- Header -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="PHỤ ĐỀ &amp; ÂM THANH"
+        android:textColor="#d4a853"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.14"
+        android:fontFamily="@font/be_vietnam_pro"
+        android:layout_marginBottom="3dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Tùy chỉnh hiển thị"
+        android:textColor="#f4efe6"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:fontFamily="@font/be_vietnam_pro"
+        android:layout_marginBottom="12dp" />
+
+    <!-- Compact Live Subtitle Preview Stage (strictly clipped, never overlapped) -->
+    <FrameLayout
+        android:id="@+id/subPreviewStage"
+        android:layout_width="match_parent"
+        android:layout_height="76dp"
+        android:background="#e6090807"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:layout_marginBottom="12dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:text="XEM TRƯỚC"
+            android:textColor="#99e8c77b"
+            android:textSize="9sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.12"
+            android:fontFamily="@font/be_vietnam_pro" />
+
+        <TextView
+            android:id="@+id/txtSubLivePreview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:gravity="center"
+            android:text="Đây là định mệnh, ý tớ là vậy."
+            android:textColor="#ffffff"
+            android:textSize="18sp"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:shadowColor="#000000"
+            android:shadowDx="0"
+            android:shadowDy="2"
+            android:shadowRadius="4" />
+    </FrameLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fadeScrollbars="false">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingEnd="4dp"
+            android:paddingBottom="6dp">
+
+            <!-- Section 1: Subtitle Track -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="KÊNH PHỤ ĐỀ"
+                android:textColor="#988f82"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.12"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:layout_marginBottom="8dp" />
+
+            <LinearLayout
+                android:id="@+id/subTrackListContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginBottom="12dp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#1ef4efe6"
+                android:layout_marginBottom="12dp" />
+
+            <!-- Section 2: Appearance Controls (Live) -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="HIỂN THỊ PHỤ ĐỀ (CẬP NHẬT NGAY)"
+                android:textColor="#988f82"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.12"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:layout_marginBottom="8dp" />
+
+            <!-- Font Size Row -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="6dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Cỡ chữ"
+                    android:textColor="#e7e1d6"
+                    android:textSize="13.5sp"
+                    android:fontFamily="@font/be_vietnam_pro" />
+
+                <TextView
+                    android:id="@+id/btnSubSizeMinus"
+                    android:layout_width="40dp"
+                    android:layout_height="34dp"
+                    android:gravity="center"
+                    android:text="−"
+                    android:textColor="#f4efe6"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/btn_editorial_tab"
+                    android:focusable="true"
+                    android:clickable="true" />
+
+                <TextView
+                    android:id="@+id/txtSubSizeValue"
+                    android:layout_width="64dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="25sp"
+                    android:textColor="#e8c77b"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold"
+                    android:fontFamily="@font/be_vietnam_pro" />
+
+                <TextView
+                    android:id="@+id/btnSubSizePlus"
+                    android:layout_width="40dp"
+                    android:layout_height="34dp"
+                    android:gravity="center"
+                    android:text="+"
+                    android:textColor="#f4efe6"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/btn_editorial_tab"
+                    android:focusable="true"
+                    android:clickable="true" />
+            </LinearLayout>
+
+            <!-- Vertical Position Row -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="6dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Vị trí (độ cao)"
+                    android:textColor="#e7e1d6"
+                    android:textSize="13.5sp"
+                    android:fontFamily="@font/be_vietnam_pro" />
+
+                <TextView
+                    android:id="@+id/btnSubPosMinus"
+                    android:layout_width="40dp"
+                    android:layout_height="34dp"
+                    android:gravity="center"
+                    android:text="−"
+                    android:textColor="#f4efe6"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/btn_editorial_tab"
+                    android:focusable="true"
+                    android:clickable="true" />
+
+                <TextView
+                    android:id="@+id/txtSubPosValue"
+                    android:layout_width="64dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="8%"
+                    android:textColor="#e8c77b"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold"
+                    android:fontFamily="@font/be_vietnam_pro" />
+
+                <TextView
+                    android:id="@+id/btnSubPosPlus"
+                    android:layout_width="40dp"
+                    android:layout_height="34dp"
+                    android:gravity="center"
+                    android:text="+"
+                    android:textColor="#f4efe6"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/btn_editorial_tab"
+                    android:focusable="true"
+                    android:clickable="true" />
+            </LinearLayout>
+
+            <!-- Font Family Row -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="12dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Font chữ"
+                    android:textColor="#e7e1d6"
+                    android:textSize="13.5sp"
+                    android:fontFamily="@font/be_vietnam_pro" />
+
+                <TextView
+                    android:id="@+id/btnSubFontPrev"
+                    android:layout_width="36dp"
+                    android:layout_height="34dp"
+                    android:gravity="center"
+                    android:text="‹"
+                    android:textColor="#f4efe6"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/btn_editorial_tab"
+                    android:focusable="true"
+                    android:clickable="true" />
+
+                <TextView
+                    android:id="@+id/txtSubFontValue"
+                    android:layout_width="96dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="Monospace"
+                    android:textColor="#e8c77b"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/be_vietnam_pro" />
+
+                <TextView
+                    android:id="@+id/btnSubFontNext"
+                    android:layout_width="36dp"
+                    android:layout_height="34dp"
+                    android:gravity="center"
+                    android:text="›"
+                    android:textColor="#f4efe6"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/btn_editorial_tab"
+                    android:focusable="true"
+                    android:clickable="true" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#1ef4efe6"
+                android:layout_marginBottom="10dp" />
+
+            <!-- Section 3: Audio & Advanced -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ÂM THANH &amp; NÂNG CAO"
+                android:textColor="#988f82"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.12"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:layout_marginBottom="8dp" />
+
+            <TextView
+                android:id="@+id/btnSubAudioTrack"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:gravity="center_vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="Đổi kênh âm thanh (Audio Track)"
+                android:textColor="#e7e1d6"
+                android:textSize="13sp"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:background="@drawable/btn_editorial_tab"
+                android:focusable="true"
+                android:clickable="true"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/btnSubPronounStyle"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:gravity="center_vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="Phong cách xưng hô (AI Translate)"
+                android:textColor="#e7e1d6"
+                android:textSize="13sp"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:background="@drawable/btn_editorial_tab"
+                android:focusable="true"
+                android:clickable="true"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/btnSubReload"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:gravity="center_vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="Tải lại phụ đề (Xóa cache)"
+                android:textColor="#e7e1d6"
+                android:textSize="13sp"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:background="@drawable/btn_editorial_tab"
+                android:focusable="true"
+                android:clickable="true"
+                android:layout_marginBottom="6dp" />
+
+            <TextView
+                android:id="@+id/btnSubGeminiKey"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:gravity="center_vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="Cài đặt Gemini AI API Key"
+                android:textColor="#e7e1d6"
+                android:textSize="13sp"
+                android:fontFamily="@font/be_vietnam_pro"
+                android:background="@drawable/btn_editorial_tab"
+                android:focusable="true"
+                android:clickable="true" />
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Footer Close Button -->
+    <TextView
+        android:id="@+id/btnSubClose"
+        android:layout_width="match_parent"
+        android:layout_height="42dp"
+        android:layout_marginTop="12dp"
+        android:gravity="center"
+        android:text="ĐÓNG"
+        android:textColor="#0e0c09"
+        android:textSize="13.5sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.06"
+        android:fontFamily="@font/be_vietnam_pro"
+        android:background="@drawable/btn_primary_gold"
+        android:focusable="true"
+        android:clickable="true" />
+
+</LinearLayout>

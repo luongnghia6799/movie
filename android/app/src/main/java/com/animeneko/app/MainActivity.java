@@ -359,7 +359,7 @@ public class MainActivity extends Activity {
         appBackgroundImageView = findViewById(R.id.appBackgroundImageView);
         setupLazyScrollListeners();
 
-        if (btnNavSourceNguonC != null) btnNavSourceNguonC.setVisibility(View.VISIBLE);
+        if (btnNavSourceNguonC != null) btnNavSourceNguonC.setVisibility(View.GONE);
         if (btnNavSourceKKPhim != null) btnNavSourceKKPhim.setVisibility(View.VISIBLE);
         if (btnNavSourceOPhim != null) btnNavSourceOPhim.setVisibility(View.GONE);
         if (btnNavSourceVSMOV != null) btnNavSourceVSMOV.setVisibility(View.VISIBLE);
@@ -657,7 +657,7 @@ public class MainActivity extends Activity {
         updateModeUI();
         if (prefs.contains("api_source")) {
             homeSource = prefs.getString("api_source", "kkphim");
-            if ("ophim".equals(homeSource)) {
+            if ("ophim".equals(homeSource) || "nguonc".equals(homeSource)) {
                 homeSource = "kkphim";
                 prefs.edit().putString("api_source", "kkphim").apply();
             }
@@ -1744,27 +1744,33 @@ public class MainActivity extends Activity {
         return false;
     }
 
-    private boolean belongsToCurrentSource(JSONObject item) {
-        if (item == null || isTorrentMovie(item)) return false;
+    private String resolveEffectiveSource(JSONObject item) {
+        if (item == null) return "";
         String src = item.optString("source", "").trim().toLowerCase();
         String thumb = item.optString("thumb_url", "").toLowerCase();
         String poster = item.optString("poster_url", "").toLowerCase();
-
-        // Always hide legacy/removed OPhim items
         if ("ophim".equals(src) || thumb.contains("ophim") || poster.contains("ophim")) {
-            return false;
+            return "ophim";
         }
-        // Infer source from image domain if missing
+        if (thumb.contains("vsphim") || thumb.contains("vsmov") || poster.contains("vsphim") || poster.contains("vsmov")) {
+            return "vsmov";
+        }
+        if (thumb.contains("nguonc") || poster.contains("nguonc")) {
+            return "nguonc";
+        }
         if (src.isEmpty()) {
-            if (thumb.contains("vsphim") || thumb.contains("vsmov") || poster.contains("vsphim") || poster.contains("vsmov")) {
-                src = "vsmov";
-            } else if (thumb.contains("nguonc") || poster.contains("nguonc")) {
-                src = "nguonc";
-            } else if (thumb.contains("phimapi") || poster.contains("phimapi")) {
-                src = "kkphim";
-            } else {
-                return false;
+            if (thumb.contains("phimapi") || poster.contains("phimapi") || thumb.contains("phimimg") || poster.contains("phimimg")) {
+                return "kkphim";
             }
+        }
+        return src;
+    }
+
+    private boolean belongsToCurrentSource(JSONObject item) {
+        if (item == null || isTorrentMovie(item)) return false;
+        String src = resolveEffectiveSource(item);
+        if (src.isEmpty() || "ophim".equals(src) || "nguonc".equals(src)) {
+            return false;
         }
         return homeSource != null && homeSource.equalsIgnoreCase(src);
     }
@@ -1793,10 +1799,14 @@ public class MainActivity extends Activity {
         try {
             JSONArray histArray = new JSONArray(histStr);
             ArrayList<JSONObject> list = new ArrayList<>();
+            java.util.HashSet<String> seenSlugs = new java.util.HashSet<>();
             for (int i = 0; i < histArray.length(); i++) {
                 JSONObject item = histArray.getJSONObject(i);
                 if (belongsToCurrentSource(item)) {
-                    list.add(item);
+                    String s = item.optString("slug", "").trim().toLowerCase();
+                    if (s.isEmpty() || seenSlugs.add(s)) {
+                        list.add(item);
+                    }
                 }
             }
             populateSearchGrid(list, historyListContainer);
@@ -2098,7 +2108,7 @@ public class MainActivity extends Activity {
                 if (btnNavSourceKKPhim != null) btnNavSourceKKPhim.setVisibility(View.VISIBLE);
                 if (btnNavSourceOPhim != null) btnNavSourceOPhim.setVisibility(View.GONE);
                 if (btnNavSourceVSMOV != null) btnNavSourceVSMOV.setVisibility(View.VISIBLE);
-                if (btnNavSourceNguonC != null) btnNavSourceNguonC.setVisibility(View.VISIBLE);
+                if (btnNavSourceNguonC != null) btnNavSourceNguonC.setVisibility(View.GONE);
             }
         }
         if (btnTabDiscover != null) {
@@ -2110,8 +2120,8 @@ public class MainActivity extends Activity {
 
     private void showSourceSelectionDialog() {
         if (isFinishing() || isDestroyed()) return;
-        final String[] sources = {"KKPhim (Phong phú)", "VSMOV (Nguồn 4K/Bilingual)", "Nguồn C (Nguồn mở rộng)"};
-        final String[] sourceKeys = {"kkphim", "vsmov", "nguonc"};
+        final String[] sources = {"KKPhim (Phong phú)", "VSMOV (Nguồn 4K/Bilingual)"};
+        final String[] sourceKeys = {"kkphim", "vsmov"};
         
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
         builder.setTitle("CHỌN NGUỒN PHIM CHÍNH")
@@ -2135,6 +2145,8 @@ public class MainActivity extends Activity {
     private void switchHomeSource(String source) {
         if (homeSource.equals(source)) return;
         homeSource = source;
+        SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+        prefs.edit().putString("api_source", homeSource).apply();
         isDiscoverDataLoaded = false;
         updateNavSourceUI();
         updateDashboard();
@@ -2169,10 +2181,14 @@ public class MainActivity extends Activity {
         try {
             final JSONArray histArray = new JSONArray(histStr);
             ArrayList<JSONObject> customItems = new ArrayList<>();
+            java.util.HashSet<String> seenSlugs = new java.util.HashSet<>();
             for (int i = 0; i < histArray.length(); i++) {
                 JSONObject item = histArray.getJSONObject(i);
                 if (belongsToCurrentSource(item)) {
-                    customItems.add(item);
+                    String s = item.optString("slug", "").trim().toLowerCase();
+                    if (s.isEmpty() || seenSlugs.add(s)) {
+                        customItems.add(item);
+                    }
                 }
             }
 
@@ -2802,7 +2818,8 @@ public class MainActivity extends Activity {
                 final String name = item.optString("name", item.optString("origin_name", ""));
                 final String slug = item.optString("slug", "");
                 final String thumbUrl = item.optString("thumb_url", item.optString("poster_url", ""));
-                String itemSource = item.optString("source", homeSource);
+                String itemSource = resolveEffectiveSource(item);
+                if (itemSource.isEmpty()) itemSource = homeSource;
                 if ("nguonc".equals(itemSource)) {
                     itemSource = homeSource;
                 }
@@ -3211,7 +3228,8 @@ public class MainActivity extends Activity {
                 final String slug = item.optString("slug", "");
                 final boolean isGroup = item.optBoolean("isGroup", false);
                 final String partsJson = item.optString("parts_json", "");
-                final String itemSource = item.optString("source", homeSource);
+                String resolvedSrc = resolveEffectiveSource(item);
+                final String itemSource = resolvedSrc.isEmpty() ? homeSource : resolvedSrc;
                 String rawThumb;
                 if ("ophim".equals(itemSource)) {
                     rawThumb = item.optString("thumb_url", "");

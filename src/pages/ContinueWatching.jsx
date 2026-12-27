@@ -27,6 +27,9 @@ const getSavedProgress = (item) => {
 const ContinueWatching = ({ watchHistory = [], removeFromWatchHistory, apiSource }) => {
   const navigate = useNavigate();
   const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, movie: null });
+  const sourceWatchHistory = (watchHistory || []).filter(
+    (item) => (item.source || 'kkphim') === apiSource
+  );
 
   useEffect(() => {
     const handleCloseMenu = () => {
@@ -64,14 +67,14 @@ const ContinueWatching = ({ watchHistory = [], removeFromWatchHistory, apiSource
           <span className="page-eyebrow">Nhật ký phòng chiếu</span>
           <h1 className="page-title">Tiếp tục xem</h1>
           <p className="page-subtitle">
-            {watchHistory.length > 0
-              ? `${watchHistory.length} tác phẩm đang xem dở — chạm để phát tiếp ngay vị trí cũ.`
-              : 'Các bộ phim bạn đang xem dở sẽ được lưu tự động tại đây.'}
+            {sourceWatchHistory.length > 0
+              ? `${sourceWatchHistory.length} tác phẩm đang xem dở — chạm để phát tiếp ngay vị trí cũ.`
+              : 'Các bộ phim bạn đang xem dở ở nguồn hiện tại sẽ được lưu tự động tại đây.'}
           </p>
         </div>
       </div>
 
-      {watchHistory.length === 0 ? (
+      {sourceWatchHistory.length === 0 ? (
         <div className="empty-state-editorial">
           <h3>Lịch sử xem đang trống</h3>
           <p>
@@ -83,7 +86,7 @@ const ContinueWatching = ({ watchHistory = [], removeFromWatchHistory, apiSource
         </div>
       ) : (
         <div className="continue-grid-editorial">
-          {watchHistory.map((item) => {
+          {sourceWatchHistory.map((item) => {
             const savedSec = getSavedProgress(item);
             // Estimate visual progress bar width (assume ~24m for anime/series or ~45m, clamped 15%-92%)
             const progressPct = savedSec > 0 ? Math.min(92, Math.max(15, Math.round((savedSec / 1440) * 100))) : 22;

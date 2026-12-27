@@ -86,7 +86,7 @@
                         android:id="@+id/detailPoster"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:scaleType="fitXY"
+                        android:scaleType="centerCrop"
                         android:adjustViewBounds="false"
                         android:background="#110f0d" />
 
@@ -363,6 +363,7 @@
                         android:textAllCaps="false"
                         android:background="@drawable/btn_editorial_tab"
                         android:focusable="true"
+                        android:visibility="gone"
                         android:paddingStart="18dp"
                         android:paddingEnd="18dp" />
                 </LinearLayout>

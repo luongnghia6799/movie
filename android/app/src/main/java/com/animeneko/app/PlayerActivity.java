@@ -97,6 +97,8 @@ public class PlayerActivity extends Activity {
     private Uri currentEnSubUri = null;
     private Uri currentDirectViUri = null;
     private String currentSubtitleReleaseName = "";
+    private boolean hasEmbedSubtitlesForCurrentEpisode = false;
+    private int episodeSessionId = 0;
     private int activeSubtitleMode = 0; // 0 = VI Auto, 1 = EN Original, 2 = VI Direct, 3 = OFF
     private String currentVideoUrl = "";
     private boolean isSubtitleLoadingStarted = false;
@@ -579,6 +581,27 @@ public class PlayerActivity extends Activity {
             public boolean onConsoleMessage(android.webkit.ConsoleMessage consoleMessage) {
                 android.util.Log.d("PlayerActivity", "JS Console: " + consoleMessage.message() + 
                     " -- From line " + consoleMessage.lineNumber() + " of " + consoleMessage.sourceId());
+                return true;
+            }
+
+            @Override
+            public boolean onJsAlert(WebView view, String url, String message, android.webkit.JsResult result) {
+                android.util.Log.w("PlayerActivity", "Suppressed WebView JS Alert from " + url + ": " + message);
+                result.cancel();
+                return true;
+            }
+
+            @Override
+            public boolean onJsConfirm(WebView view, String url, String message, android.webkit.JsResult result) {
+                android.util.Log.w("PlayerActivity", "Suppressed WebView JS Confirm from " + url + ": " + message);
+                result.cancel();
+                return true;
+            }
+
+            @Override
+            public boolean onJsPrompt(WebView view, String url, String message, String defaultValue, android.webkit.JsPromptResult result) {
+                android.util.Log.w("PlayerActivity", "Suppressed WebView JS Prompt from " + url + ": " + message);
+                result.cancel();
                 return true;
             }
         });
@@ -1384,7 +1407,19 @@ public class PlayerActivity extends Activity {
                 item.put("is_torrent", true);
                 item.put("source", "tmdb");
             } else {
-                item.put("source", getIntent().getStringExtra("source"));
+                String srcExtra = getIntent().getStringExtra("source");
+                if (srcExtra == null || srcExtra.trim().isEmpty()) {
+                    String thumbLower = getIntent().getStringExtra("animeThumb") != null ? getIntent().getStringExtra("animeThumb").toLowerCase() : "";
+                    String embedLower = epEmbed != null ? epEmbed.toLowerCase() : "";
+                    if (thumbLower.contains("vsmov") || thumbLower.contains("vsphim") || embedLower.contains("vsmov") || embedLower.contains("vsphim")) {
+                        srcExtra = "vsmov";
+                    } else if (thumbLower.contains("nguonc") || embedLower.contains("nguonc")) {
+                        srcExtra = "nguonc";
+                    } else {
+                        srcExtra = prefs.getString("api_source", "kkphim");
+                    }
+                }
+                item.put("source", srcExtra);
             }
 
             org.json.JSONObject watchedEp = new org.json.JSONObject();
@@ -1537,7 +1572,10 @@ public class PlayerActivity extends Activity {
         }
 
         progressHandler.removeCallbacks(saveProgressRunnable);
+        final int sessionId = ++episodeSessionId;
         isM3u8Captured = false;
+        currentVideoUrl = "";
+        hasEmbedSubtitlesForCurrentEpisode = false;
         currentViSubUri = null;
         currentEnSubUri = null;
         currentDirectViUri = null;
@@ -1620,13 +1658,150 @@ public class PlayerActivity extends Activity {
             e.printStackTrace();
         }
 
+        // Fetch soft VTT subtitles declared in embed HTML (e.g. VSMOV playerOptions.subtitles) in parallel
+        fetchEmbedSubtitlesAsync(embedUrl, referer, sessionId);
+
         java.util.Map<String, String> headers = new java.util.HashMap<>();
         headers.put("Referer", referer);
         hiddenWebView.loadUrl(embedUrl, headers);
     }
 
+    private void fetchEmbedSubtitlesAsync(final String embedUrl, final String referer, final int sessionId) {
+        if (embedUrl == null || (!embedUrl.startsWith("http://") && !embedUrl.startsWith("https://"))) {
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                java.net.HttpURLConnection conn = null;
+                try {
+                    java.net.URL url = new java.net.URL(embedUrl);
+                    conn = (java.net.HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("GET");
+                    conn.setConnectTimeout(8000);
+                    conn.setReadTimeout(8000);
+                    conn.setInstanceFollowRedirects(true);
+                    conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+                    String refHeader = embedUrl.toLowerCase().contains("vsmov") ? "https://vsmov.com/" : referer;
+                    if (refHeader != null && !refHeader.isEmpty()) {
+                        conn.setRequestProperty("Referer", refHeader);
+                    }
+                    if (conn.getResponseCode() != 200) return;
+
+                    java.io.BufferedReader reader = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(conn.getInputStream(), java.nio.charset.StandardCharsets.UTF_8)
+                    );
+                    StringBuilder sb = new StringBuilder();
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        sb.append(line).append('\n');
+                        if (sb.length() > 512 * 1024) break; // safety cap 512KB
+                    }
+                    reader.close();
+
+                    String html = sb.toString();
+                    String subtitlesJson = extractJsonArrayAfterKey(html, "subtitles");
+                    if (subtitlesJson == null || subtitlesJson.isEmpty()) return;
+
+                    org.json.JSONArray arr = new org.json.JSONArray(subtitlesJson);
+                    Uri foundVi = null;
+                    Uri foundEn = null;
+
+                    for (int i = 0; i < arr.length(); i++) {
+                        org.json.JSONObject item = arr.optJSONObject(i);
+                        if (item == null) continue;
+                        String rawUrl = item.optString("url", "");
+                        if (rawUrl.isEmpty()) rawUrl = item.optString("file", "");
+                        if (rawUrl.isEmpty()) rawUrl = item.optString("src", "");
+                        if (rawUrl.isEmpty()) continue;
+
+                        String absUrl = resolveRelativeUrl(embedUrl, rawUrl);
+                        String code = item.optString("code", item.optString("lang", item.optString("language", ""))).toLowerCase();
+                        String name = item.optString("name", item.optString("label", "")).toLowerCase();
+                        String lowerUrl = absUrl.toLowerCase();
+
+                        boolean isVi = code.startsWith("vi") || name.contains("vie") || name.contains("viet") || name.contains("việt") || lowerUrl.contains("/vie_") || lowerUrl.contains("_vie.");
+                        boolean isEn = code.startsWith("en") || name.contains("eng") || name.contains("english") || lowerUrl.contains("/eng_") || lowerUrl.contains("_eng.");
+
+                        if (isVi && foundVi == null) {
+                            foundVi = Uri.parse(absUrl);
+                        } else if (isEn && foundEn == null) {
+                            foundEn = Uri.parse(absUrl);
+                        }
+                    }
+
+                    if (foundVi == null && foundEn == null) return;
+
+                    final Uri finalVi = foundVi;
+                    final Uri finalEn = foundEn;
+                    final String sourceLabel = embedUrl.toLowerCase().contains("vsmov") ? "VSMOV" : "Embed";
+                    android.util.Log.d("PlayerActivity", "Extracted embed subtitles (" + sourceLabel + "): vi=" + finalVi + ", en=" + finalEn);
+
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (isFinishing() || isDestroyed() || sessionId != episodeSessionId) return;
+                            hasEmbedSubtitlesForCurrentEpisode = true;
+                            if (finalVi != null) currentDirectViUri = finalVi;
+                            if (finalEn != null) currentEnSubUri = finalEn;
+                            currentSubtitleReleaseName = sourceLabel;
+
+                            if (player != null && currentVideoUrl != null && !currentVideoUrl.isEmpty() && playerView != null && playerView.getVisibility() == View.VISIBLE) {
+                                applySubtitlesToPlayer(true);
+                            }
+                        }
+                    });
+                } catch (Exception e) {
+                    android.util.Log.w("PlayerActivity", "fetchEmbedSubtitlesAsync failed: " + e.getMessage());
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            }
+        }).start();
+    }
+
+    private String extractJsonArrayAfterKey(String html, String key) {
+        if (html == null || html.isEmpty()) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+            .compile("[\"']?" + java.util.regex.Pattern.quote(key) + "[\"']?\\s*:\\s*\\[")
+            .matcher(html);
+        if (!m.find()) return null;
+
+        int start = m.end() - 1; // index of '['
+        int depth = 0;
+        boolean inString = false;
+        boolean escaped = false;
+        for (int i = start; i < html.length(); i++) {
+            char c = html.charAt(i);
+            if (inString) {
+                if (escaped) {
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                } else if (c == '"') {
+                    inString = false;
+                }
+            } else {
+                if (c == '"') {
+                    inString = true;
+                } else if (c == '[') {
+                    depth++;
+                } else if (c == ']') {
+                    depth--;
+                    if (depth == 0) {
+                        return html.substring(start, i + 1);
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     private void playVideoStream(String videoUrl) {
-        hiddenWebView.stopLoading();
+        if (hiddenWebView != null) {
+            hiddenWebView.stopLoading();
+            hiddenWebView.loadUrl("about:blank");
+        }
         currentVideoUrl = videoUrl;
 
         String animeSlug = getIntent().getStringExtra("animeSlug");
@@ -1635,12 +1810,14 @@ public class PlayerActivity extends Activity {
                 || "tmdb".equalsIgnoreCase(getIntent().getStringExtra("source"));
         String imdbId = getIntent().getStringExtra("imdbId");
 
-        // Reset trạng thái phụ đề
-        currentViSubUri = null;
-        currentEnSubUri = null;
-        currentDirectViUri = null;
+        // Reset trạng thái phụ đề (giữ nguyên nếu đã trích xuất được phụ đề mềm từ trang embed)
+        if (!hasEmbedSubtitlesForCurrentEpisode) {
+            currentViSubUri = null;
+            currentEnSubUri = null;
+            currentDirectViUri = null;
+        }
 
-        if (isTorrent || (imdbId != null && imdbId.startsWith("tt"))) {
+        if (!hasEmbedSubtitlesForCurrentEpisode && (isTorrent || (imdbId != null && imdbId.startsWith("tt")))) {
             // Phát video ngay lập tức để nạp buffer tức thì, tải & dịch phụ đề ngầm trong nền
             startVideoPlayback();
             loadTorrentSubtitles(null);
@@ -1718,6 +1895,19 @@ public class PlayerActivity extends Activity {
             mediaItemBuilder.setMimeType(androidx.media3.common.MimeTypes.VIDEO_MP2T);
         }
 
+        // Resolve effective subtitle mode (auto-fallback to embed/direct VI when activeSubtitleMode == 0 and no auto-translated VI exists)
+        int effectiveMode = activeSubtitleMode;
+        if (effectiveMode == 0 && currentViSubUri == null) {
+            if (currentDirectViUri != null) effectiveMode = 2;
+            else if (currentEnSubUri != null) effectiveMode = 1;
+        } else if (effectiveMode == 1 && currentEnSubUri == null) {
+            if (currentViSubUri != null) effectiveMode = 0;
+            else if (currentDirectViUri != null) effectiveMode = 2;
+        } else if (effectiveMode == 2 && currentDirectViUri == null) {
+            if (currentViSubUri != null) effectiveMode = 0;
+            else if (currentEnSubUri != null) effectiveMode = 1;
+        }
+
         java.util.List<MediaItem.SubtitleConfiguration> subtitleConfigurations = new java.util.ArrayList<>();
 
         if (currentViSubUri != null) {
@@ -1725,7 +1915,7 @@ public class PlayerActivity extends Activity {
                 .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
                 .setLanguage("vi")
                 .setLabel("Tiếng Việt (Auto Translate)")
-                .setSelectionFlags(activeSubtitleMode == 0 ? androidx.media3.common.C.SELECTION_FLAG_DEFAULT : 0)
+                .setSelectionFlags(effectiveMode == 0 ? androidx.media3.common.C.SELECTION_FLAG_DEFAULT : 0)
                 .build();
             subtitleConfigurations.add(viSub);
         }
@@ -1734,8 +1924,8 @@ public class PlayerActivity extends Activity {
             MediaItem.SubtitleConfiguration enSub = new MediaItem.SubtitleConfiguration.Builder(currentEnSubUri)
                 .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
                 .setLanguage("en")
-                .setLabel("English (Original)")
-                .setSelectionFlags(activeSubtitleMode == 1 ? androidx.media3.common.C.SELECTION_FLAG_DEFAULT : 0)
+                .setLabel(hasEmbedSubtitlesForCurrentEpisode ? ("English (" + currentSubtitleReleaseName + ")") : "English (Original)")
+                .setSelectionFlags(effectiveMode == 1 ? androidx.media3.common.C.SELECTION_FLAG_DEFAULT : 0)
                 .build();
             subtitleConfigurations.add(enSub);
         }
@@ -1744,8 +1934,8 @@ public class PlayerActivity extends Activity {
             MediaItem.SubtitleConfiguration directViSub = new MediaItem.SubtitleConfiguration.Builder(currentDirectViUri)
                 .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
                 .setLanguage("vi-direct")
-                .setLabel("Tiếng Việt (Cộng đồng)")
-                .setSelectionFlags(activeSubtitleMode == 2 ? androidx.media3.common.C.SELECTION_FLAG_DEFAULT : 0)
+                .setLabel(hasEmbedSubtitlesForCurrentEpisode ? ("Tiếng Việt (" + currentSubtitleReleaseName + ")") : "Tiếng Việt (Cộng đồng)")
+                .setSelectionFlags(effectiveMode == 2 ? androidx.media3.common.C.SELECTION_FLAG_DEFAULT : 0)
                 .build();
             subtitleConfigurations.add(directViSub);
         }
@@ -1765,16 +1955,16 @@ public class PlayerActivity extends Activity {
 
         // Configure active subtitle track language selection
         androidx.media3.common.TrackSelectionParameters.Builder paramBuilder = player.getTrackSelectionParameters().buildUpon();
-        if (activeSubtitleMode == 0 && currentViSubUri != null) {
+        if (effectiveMode == 0 && currentViSubUri != null) {
             paramBuilder.setPreferredTextLanguage("vi")
                 .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false);
-        } else if (activeSubtitleMode == 1 && currentEnSubUri != null) {
+        } else if (effectiveMode == 1 && currentEnSubUri != null) {
             paramBuilder.setPreferredTextLanguage("en")
                 .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false);
-        } else if (activeSubtitleMode == 2 && currentDirectViUri != null) {
+        } else if (effectiveMode == 2 && currentDirectViUri != null) {
             paramBuilder.setPreferredTextLanguage("vi-direct")
                 .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false);
-        } else if (activeSubtitleMode == 3) {
+        } else if (effectiveMode == 3) {
             paramBuilder.setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true);
         }
         player.setTrackSelectionParameters(paramBuilder.build());
@@ -1849,86 +2039,340 @@ public class PlayerActivity extends Activity {
 
 
     private void showSubtitleSelectionDialog() {
-        java.util.ArrayList<String> options = new java.util.ArrayList<>();
-        final java.util.ArrayList<Integer> modeIndices = new java.util.ArrayList<>();
-
-        if (currentViSubUri != null) {
-            options.add("Tiếng Việt (Dịch tự động - Khớp 100%)" + (activeSubtitleMode == 0 ? "  [Đang chọn]" : ""));
-            modeIndices.add(0);
+        if (playerView != null) {
+            playerView.hideController();
         }
-        if (currentEnSubUri != null) {
-            String label = currentSubtitleReleaseName.isEmpty() ? "English" : currentSubtitleReleaseName;
-            options.add("Tiếng Anh (Gốc: " + label + ")" + (activeSubtitleMode == 1 ? "  [Đang chọn]" : ""));
-            modeIndices.add(1);
+
+        final android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        final android.view.View content = getLayoutInflater().inflate(R.layout.dialog_subtitle_settings, null);
+        dialog.setContentView(content);
+
+        android.view.Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            int drawerWidth = (int) (380 * dm.density);
+            int drawerHeight = (int) (dm.heightPixels * 0.90f);
+            window.setLayout(drawerWidth, drawerHeight);
+            android.view.WindowManager.LayoutParams lp = window.getAttributes();
+            lp.gravity = android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL;
+            lp.x = (int) (24 * dm.density);
+            lp.dimAmount = 0f;
+            window.setAttributes(lp);
         }
-        if (currentDirectViUri != null) {
-            options.add("Tiếng Việt (Bản dịch cộng đồng)" + (activeSubtitleMode == 2 ? "  [Đang chọn]" : ""));
-            modeIndices.add(2);
+
+        final android.content.SharedPreferences prefs = getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE);
+        final TextView txtLivePreview = content.findViewById(R.id.txtSubLivePreview);
+        final LinearLayout trackListContainer = content.findViewById(R.id.subTrackListContainer);
+        final TextView btnSizeMinus = content.findViewById(R.id.btnSubSizeMinus);
+        final TextView txtSizeValue = content.findViewById(R.id.txtSubSizeValue);
+        final TextView btnSizePlus = content.findViewById(R.id.btnSubSizePlus);
+        final TextView btnPosMinus = content.findViewById(R.id.btnSubPosMinus);
+        final TextView txtPosValue = content.findViewById(R.id.txtSubPosValue);
+        final TextView btnPosPlus = content.findViewById(R.id.btnSubPosPlus);
+        final TextView btnFontPrev = content.findViewById(R.id.btnSubFontPrev);
+        final TextView txtFontValue = content.findViewById(R.id.txtSubFontValue);
+        final TextView btnFontNext = content.findViewById(R.id.btnSubFontNext);
+        final TextView btnAudioTrack = content.findViewById(R.id.btnSubAudioTrack);
+        final TextView btnPronounStyle = content.findViewById(R.id.btnSubPronounStyle);
+        final TextView btnReload = content.findViewById(R.id.btnSubReload);
+        final TextView btnGeminiKey = content.findViewById(R.id.btnSubGeminiKey);
+        final TextView btnClose = content.findViewById(R.id.btnSubClose);
+
+        final String[] fontKeys = {"monospace", "be_vietnam", "sans_serif", "serif"};
+        final String[] fontLabels = {"Monospace", "Be Vietnam", "Sans-Serif", "Serif"};
+
+        final View.OnFocusChangeListener editorialFocusStyle = new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (v instanceof TextView) {
+                    TextView tv = (TextView) v;
+                    tv.setTextColor(hasFocus ? 0xff0e0c09 : (tv.isSelected() ? 0xffe8c77b : 0xffe7e1d6));
+                }
+            }
+        };
+
+        TextView[] editorialButtons = {
+            btnSizeMinus, btnSizePlus, btnPosMinus, btnPosPlus,
+            btnFontPrev, btnFontNext, btnAudioTrack, btnPronounStyle, btnReload, btnGeminiKey
+        };
+        for (TextView btn : editorialButtons) {
+            if (btn != null) btn.setOnFocusChangeListener(editorialFocusStyle);
         }
-        options.add("Tắt phụ đề" + (activeSubtitleMode == 3 ? "  [Đang chọn]" : ""));
-        modeIndices.add(3);
 
-        options.add("Đổi kênh âm thanh (Audio Track / AAC / AC3)");
-        modeIndices.add(105);
+        // Hide Torrent/AI-only actions when using native embed subtitles (e.g. VSMOV)
+        if (hasEmbedSubtitlesForCurrentEpisode) {
+            if (btnPronounStyle != null) btnPronounStyle.setVisibility(View.GONE);
+            if (btnReload != null) btnReload.setVisibility(View.GONE);
+            if (btnGeminiKey != null) btnGeminiKey.setVisibility(View.GONE);
+        }
 
-        options.add("Font chữ phụ đề (Monospace, Sans, Serif...)");
-        modeIndices.add(102);
+        final Runnable refreshLivePreview = new Runnable() {
+            @Override
+            public void run() {
+                String fontType = prefs.getString("sub_font_type", "monospace");
+                float fontSize = prefs.getFloat("sub_font_size", 25f);
+                float bottomPos = prefs.getFloat("sub_vertical_pos", 0.08f);
 
-        options.add("Cỡ chữ phụ đề (Font size: 18sp - 40sp)");
-        modeIndices.add(103);
-
-        options.add("Vị trí phụ đề (Độ cao hiển thị)");
-        modeIndices.add(104);
-
-        options.add("Đổi phong cách xưng hô (Anh-Em, Cậu-Tớ, Mày-Tao...)");
-        modeIndices.add(101);
-
-        options.add("Tải lại phụ đề (Xóa cache & Dịch mới)");
-        modeIndices.add(99);
-
-        options.add("Cài đặt Gemini AI API Key (Dịch chuyên sâu)");
-        modeIndices.add(100);
-
-        final String[] items = options.toArray(new String[0]);
-
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("CÀI ĐẶT PHỤ ĐỀ & ÂM THANH")
-            .setItems(items, new android.content.DialogInterface.OnClickListener() {
-                @Override
-                public void onClick(android.content.DialogInterface dialog, int which) {
-                    int selectedMode = modeIndices.get(which);
-                    if (selectedMode == 99) {
-                        clearSubtitleCache();
-                        Toast.makeText(PlayerActivity.this, "Đang quét và dịch mới lại phụ đề...", Toast.LENGTH_SHORT).show();
-                        loadTorrentSubtitles();
-                    } else if (selectedMode == 100) {
-                        showGeminiApiKeyDialog();
-                    } else if (selectedMode == 101) {
-                        showPronounStyleDialog();
-                    } else if (selectedMode == 102) {
-                        showSubtitleFontDialog();
-                    } else if (selectedMode == 103) {
-                        showSubtitleSizeDialog();
-                    } else if (selectedMode == 104) {
-                        showSubtitlePositionDialog();
-                    } else if (selectedMode == 105) {
-                        showAudioTrackSelectionDialog();
-                    } else {
-                        activeSubtitleMode = selectedMode;
-                        getSharedPreferences("AnimeNekoPrefs", MODE_PRIVATE)
-                            .edit().putInt("active_subtitle_mode", activeSubtitleMode).apply();
-                        applySubtitlesToPlayer();
-                        String modeName = "Đã cập nhật phụ đề";
-                        if (selectedMode == 0) modeName = "Đã bật: Tiếng Việt (Auto Translate)";
-                        else if (selectedMode == 1) modeName = "Đã bật: Tiếng Anh gốc";
-                        else if (selectedMode == 2) modeName = "Đã bật: Tiếng Việt cộng đồng";
-                        else if (selectedMode == 3) modeName = "Đã tắt phụ đề";
-                        Toast.makeText(PlayerActivity.this, modeName, Toast.LENGTH_SHORT).show();
+                int fontIdx = 0;
+                for (int i = 0; i < fontKeys.length; i++) {
+                    if (fontKeys[i].equals(fontType)) {
+                        fontIdx = i;
+                        break;
                     }
                 }
-            })
-            .setNegativeButton("ĐÓNG", null)
-            .show();
+
+                if (txtSizeValue != null) txtSizeValue.setText(Math.round(fontSize) + "sp");
+                if (txtPosValue != null) txtPosValue.setText(Math.round(bottomPos * 100f) + "%");
+                if (txtFontValue != null) txtFontValue.setText(fontLabels[fontIdx]);
+
+                if (txtLivePreview != null) {
+                    android.graphics.Typeface tf;
+                    if ("sans_serif".equals(fontType)) {
+                        tf = android.graphics.Typeface.SANS_SERIF;
+                    } else if ("serif".equals(fontType)) {
+                        tf = android.graphics.Typeface.SERIF;
+                    } else if ("be_vietnam".equals(fontType)) {
+                        try {
+                            tf = androidx.core.content.res.ResourcesCompat.getFont(PlayerActivity.this, R.font.be_vietnam_pro_bold);
+                        } catch (Exception e) {
+                            tf = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+                        }
+                    } else {
+                        tf = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+                    }
+                    txtLivePreview.setTypeface(tf);
+                    // Scale preview text proportionally (0.72x) so it fits cleanly inside the 96dp preview stage while clearly reflecting size changes
+                    float previewSp = Math.max(12f, Math.min(28f, fontSize * 0.72f));
+                    txtLivePreview.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, previewSp);
+
+                    // Reflect vertical position inside preview stage
+                    float density = getResources().getDisplayMetrics().density;
+                    int bottomPx = Math.round(bottomPos * 56f * density);
+                    txtLivePreview.setPadding(0, 0, 0, bottomPx);
+
+                    if (activeSubtitleMode == 3) {
+                        txtLivePreview.setAlpha(0.32f);
+                        txtLivePreview.setText("Phụ đề đang tắt");
+                    } else if (activeSubtitleMode == 1 && currentEnSubUri != null) {
+                        txtLivePreview.setAlpha(1f);
+                        txtLivePreview.setText("It's destiny, that's what I mean.");
+                    } else {
+                        txtLivePreview.setAlpha(1f);
+                        txtLivePreview.setText("Đây là định mệnh, ý tớ là vậy.");
+                    }
+                }
+
+                // Apply live directly to the real ExoPlayer SubtitleView on TV!
+                applySubtitleAppearance();
+            }
+        };
+
+        // Populate dynamic subtitle track pills
+        final java.util.ArrayList<TextView> trackButtons = new java.util.ArrayList<>();
+        final java.util.ArrayList<Integer> trackModes = new java.util.ArrayList<>();
+
+        final Runnable updateTrackSelectionUi = new Runnable() {
+            @Override
+            public void run() {
+                int effMode = activeSubtitleMode;
+                if (effMode == 0 && currentViSubUri == null && currentDirectViUri != null) {
+                    effMode = 2;
+                }
+                for (int i = 0; i < trackButtons.size(); i++) {
+                    TextView tv = trackButtons.get(i);
+                    int mode = trackModes.get(i);
+                    boolean sel = (mode == effMode);
+                    tv.setSelected(sel);
+                    String baseLabel = (String) tv.getTag();
+                    tv.setText(sel ? ("✓  " + baseLabel) : baseLabel);
+                    tv.setTextColor(tv.isFocused() ? 0xff0e0c09 : (sel ? 0xffe8c77b : 0xffe7e1d6));
+                }
+            }
+        };
+
+        final java.util.LinkedHashMap<Integer, String> trackEntries = new java.util.LinkedHashMap<>();
+        if (currentDirectViUri != null) {
+            String viLabel = hasEmbedSubtitlesForCurrentEpisode
+                ? ("Tiếng Việt (" + (currentSubtitleReleaseName.isEmpty() ? "Embed" : currentSubtitleReleaseName) + ")")
+                : "Tiếng Việt (Cộng đồng)";
+            trackEntries.put(2, viLabel);
+        }
+        if (currentViSubUri != null) {
+            trackEntries.put(0, "Tiếng Việt (Auto Translate)");
+        }
+        if (currentEnSubUri != null) {
+            String enLabel = currentSubtitleReleaseName.isEmpty() ? "Tiếng Anh (Gốc)" : ("Tiếng Anh (" + currentSubtitleReleaseName + ")");
+            trackEntries.put(1, enLabel);
+        }
+        trackEntries.put(3, "Tắt phụ đề");
+
+        float density = getResources().getDisplayMetrics().density;
+        android.graphics.Typeface appFont = null;
+        try {
+            appFont = androidx.core.content.res.ResourcesCompat.getFont(this, R.font.be_vietnam_pro);
+        } catch (Exception ignored) {}
+
+        for (final java.util.Map.Entry<Integer, String> entry : trackEntries.entrySet()) {
+            TextView pill = new TextView(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (int) (40 * density)
+            );
+            lp.bottomMargin = (int) (6 * density);
+            pill.setLayoutParams(lp);
+            pill.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            pill.setPadding((int) (14 * density), 0, (int) (14 * density), 0);
+            pill.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            if (appFont != null) pill.setTypeface(appFont, android.graphics.Typeface.BOLD);
+            pill.setBackgroundResource(R.drawable.btn_editorial_tab);
+            pill.setFocusable(true);
+            pill.setClickable(true);
+            pill.setTag(entry.getValue());
+            pill.setOnFocusChangeListener(editorialFocusStyle);
+            pill.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    activeSubtitleMode = entry.getKey();
+                    prefs.edit().putInt("active_subtitle_mode", activeSubtitleMode).apply();
+                    applySubtitlesToPlayer(true);
+                    updateTrackSelectionUi.run();
+                    refreshLivePreview.run();
+                }
+            });
+            trackListContainer.addView(pill);
+            trackButtons.add(pill);
+            trackModes.add(entry.getKey());
+        }
+
+        // Size -/+ listeners
+        if (btnSizeMinus != null) {
+            btnSizeMinus.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    float cur = prefs.getFloat("sub_font_size", 25f);
+                    float next = Math.max(16f, cur - 2f);
+                    prefs.edit().putFloat("sub_font_size", next).apply();
+                    refreshLivePreview.run();
+                }
+            });
+        }
+        if (btnSizePlus != null) {
+            btnSizePlus.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    float cur = prefs.getFloat("sub_font_size", 25f);
+                    float next = Math.min(42f, cur + 2f);
+                    prefs.edit().putFloat("sub_font_size", next).apply();
+                    refreshLivePreview.run();
+                }
+            });
+        }
+
+        // Position -/+ listeners
+        if (btnPosMinus != null) {
+            btnPosMinus.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    float cur = prefs.getFloat("sub_vertical_pos", 0.08f);
+                    float next = Math.max(0.02f, Math.round((cur - 0.02f) * 100f) / 100f);
+                    prefs.edit().putFloat("sub_vertical_pos", next).apply();
+                    refreshLivePreview.run();
+                }
+            });
+        }
+        if (btnPosPlus != null) {
+            btnPosPlus.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    float cur = prefs.getFloat("sub_vertical_pos", 0.08f);
+                    float next = Math.min(0.26f, Math.round((cur + 0.02f) * 100f) / 100f);
+                    prefs.edit().putFloat("sub_vertical_pos", next).apply();
+                    refreshLivePreview.run();
+                }
+            });
+        }
+
+        // Font prev/next listeners
+        View.OnClickListener cycleFont = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String cur = prefs.getString("sub_font_type", "monospace");
+                int idx = 0;
+                for (int i = 0; i < fontKeys.length; i++) {
+                    if (fontKeys[i].equals(cur)) {
+                        idx = i;
+                        break;
+                    }
+                }
+                int delta = (v == btnFontNext) ? 1 : -1;
+                int nextIdx = (idx + delta + fontKeys.length) % fontKeys.length;
+                prefs.edit().putString("sub_font_type", fontKeys[nextIdx]).apply();
+                refreshLivePreview.run();
+            }
+        };
+        if (btnFontPrev != null) btnFontPrev.setOnClickListener(cycleFont);
+        if (btnFontNext != null) btnFontNext.setOnClickListener(cycleFont);
+
+        if (btnAudioTrack != null) {
+            btnAudioTrack.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    showAudioTrackSelectionDialog();
+                }
+            });
+        }
+        if (btnPronounStyle != null) {
+            btnPronounStyle.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    showPronounStyleDialog();
+                }
+            });
+        }
+        if (btnReload != null) {
+            btnReload.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    clearSubtitleCache();
+                    Toast.makeText(PlayerActivity.this, "Đang quét và dịch mới lại phụ đề...", Toast.LENGTH_SHORT).show();
+                    loadTorrentSubtitles();
+                }
+            });
+        }
+        if (btnGeminiKey != null) {
+            btnGeminiKey.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    showGeminiApiKeyDialog();
+                }
+            });
+        }
+        if (btnClose != null) {
+            btnClose.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                }
+            });
+        }
+
+        updateTrackSelectionUi.run();
+        refreshLivePreview.run();
+        dialog.show();
+
+        // Focus the first subtitle track pill (or Size Plus if empty) for instant TV D-pad control
+        if (!trackButtons.isEmpty()) {
+            trackButtons.get(0).requestFocus();
+        } else if (btnSizePlus != null) {
+            btnSizePlus.requestFocus();
+        }
     }
 
     private void showAudioTrackSelectionDialog() {
@@ -2008,9 +2452,21 @@ public class PlayerActivity extends Activity {
             0xff000000,
             tf
         );
-        playerView.getSubtitleView().setStyle(style);
-        playerView.getSubtitleView().setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, fontSize);
-        playerView.getSubtitleView().setBottomPaddingFraction(bottomPadding);
+        androidx.media3.ui.SubtitleView subView = playerView.getSubtitleView();
+        subView.setApplyEmbeddedStyles(false);
+        subView.setApplyEmbeddedFontSizes(false);
+        subView.setStyle(style);
+        subView.setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, fontSize);
+        subView.setBottomPaddingFraction(0.02f);
+
+        int refHeight = playerView.getHeight();
+        if (refHeight <= 0) {
+            refHeight = getResources().getDisplayMetrics().heightPixels;
+        }
+        int bottomPadPx = Math.round(refHeight * bottomPadding);
+        subView.setPadding(0, 0, 0, bottomPadPx);
+        subView.requestLayout();
+        subView.invalidate();
     }
 
     private void showSubtitleFontDialog() {

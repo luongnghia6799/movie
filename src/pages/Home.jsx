@@ -35,6 +35,11 @@ const Home = ({ apiSource, watchlist = [], watchHistory = [], onWatchEpisode }) 
   const [recommendedReason, setRecommendedReason] = useState('');
   const [activeHeroIndex, setActiveHeroIndex] = useState(0);
 
+  const sourceWatchHistory = React.useMemo(
+    () => (watchHistory || []).filter((item) => (item.source || 'kkphim') === apiSource),
+    [watchHistory, apiSource]
+  );
+
   // Double-buffering states for smooth background transitions
   const [bg1, setBg1] = useState('');
   const [bg2, setBg2] = useState('');
@@ -54,7 +59,7 @@ const Home = ({ apiSource, watchlist = [], watchHistory = [], onWatchEpisode }) 
         setNewReleases(rawItems);
 
         const activeSourceItems =
-          watchHistory && watchHistory.length > 0 ? watchHistory : rawItems;
+          sourceWatchHistory.length > 0 ? sourceWatchHistory : rawItems;
         const topMovies = activeSourceItems.slice(0, 8);
 
         const detailedList = await Promise.all(
@@ -80,7 +85,7 @@ const Home = ({ apiSource, watchlist = [], watchHistory = [], onWatchEpisode }) 
           setActiveHeroIndex(0);
 
           // Personalized "Vì bạn vừa xem..." recommendations from top 3 recent watchHistory genres
-          if (watchHistory && watchHistory.length > 0 && detailedList.length > 0) {
+          if (sourceWatchHistory.length > 0 && detailedList.length > 0) {
             const genreCounts = {};
             detailedList.slice(0, 3).forEach((m) => {
               (m.category || []).forEach((cat) => {
@@ -92,7 +97,7 @@ const Home = ({ apiSource, watchlist = [], watchHistory = [], onWatchEpisode }) 
             });
             const topGenre = Object.entries(genreCounts).sort((a, b) => b[1] - a[1])[0]?.[0];
             if (topGenre && GENRE_NAME_TO_SLUG[topGenre]) {
-              const watchedSlugs = new Set(watchHistory.map((w) => w.slug));
+              const watchedSlugs = new Set(sourceWatchHistory.map((w) => w.slug));
               fetchMoviesByGenre(apiSource, GENRE_NAME_TO_SLUG[topGenre], 1)
                 .then((res) => {
                   if (!active) return;
@@ -145,7 +150,7 @@ const Home = ({ apiSource, watchlist = [], watchHistory = [], onWatchEpisode }) 
     return () => {
       active = false;
     };
-  }, [apiSource, watchHistory]);
+  }, [apiSource, sourceWatchHistory]);
 
   useEffect(() => {
     const activeMovie = featuredMovies[activeHeroIndex];
@@ -275,7 +280,7 @@ const Home = ({ apiSource, watchlist = [], watchHistory = [], onWatchEpisode }) 
             <div className="hero-eyebrow">
               <span className="hero-eyebrow-line" />
               <span>
-                {watchHistory && watchHistory.length > 0 ? 'Tiếp tục xem' : 'Tuyển chọn nổi bật'}
+                {sourceWatchHistory.length > 0 ? 'Tiếp tục xem' : 'Tuyển chọn nổi bật'}
               </span>
               {featuredMovies.length > 0 && (
                 <span className="hero-eyebrow-counter">
@@ -331,7 +336,7 @@ const Home = ({ apiSource, watchlist = [], watchHistory = [], onWatchEpisode }) 
           <div className="cinematic-bottom-container">
             <div className="cinematic-carousel-header">
               <span className="cinematic-carousel-label">
-                {watchHistory && watchHistory.length > 0
+                {sourceWatchHistory.length > 0
                   ? 'Danh sách đang xem'
                   : 'Đề xuất hôm nay'}
               </span>

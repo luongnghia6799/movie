@@ -82,7 +82,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="• Nguồn: KKPhim, VSMOV, Nguồn C\n• Xem ngay tức thì, ổn định và mượt mà\n• Có sẵn Thuyết minh / Lồng tiếng / Vietsub\n• Phù hợp với mọi đường truyền mạng"
+                android:text="• Nguồn: KKPhim, VSMOV\n• Xem ngay tức thì, ổn định và mượt mà\n• Có sẵn Thuyết minh / Lồng tiếng / Vietsub\n• Phù hợp với mọi đường truyền mạng"
                 android:textColor="#cbd5e1"
                 android:textSize="11.5sp"
                 android:fontFamily="@font/be_vietnam_pro"

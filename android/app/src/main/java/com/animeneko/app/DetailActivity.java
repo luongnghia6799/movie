@@ -152,7 +152,7 @@ public class DetailActivity extends Activity {
         btnSourceOPhim = findViewById(R.id.btnSourceOPhim);
         btnSourceVSMOV = findViewById(R.id.btnSourceVSMOV);
 
-        if (btnSourceNguonC != null) btnSourceNguonC.setVisibility(View.VISIBLE);
+        if (btnSourceNguonC != null) btnSourceNguonC.setVisibility(View.GONE);
         if (btnSourceKKPhim != null) btnSourceKKPhim.setVisibility(View.VISIBLE);
         if (btnSourceOPhim != null) btnSourceOPhim.setVisibility(View.GONE);
         if (btnSourceVSMOV != null) btnSourceVSMOV.setVisibility(View.VISIBLE);
@@ -224,7 +224,7 @@ public class DetailActivity extends Activity {
         if (currentSource == null || currentSource.isEmpty()) {
             currentSource = prefs.getString("api_source", "kkphim");
         }
-        if (!"kkphim".equals(currentSource) && !"ophim".equals(currentSource) && !"vsmov".equals(currentSource) && !"nguonc".equals(currentSource)) {
+        if (!"kkphim".equals(currentSource) && !"vsmov".equals(currentSource)) {
             currentSource = "kkphim";
         }
         if (slug != null) {
@@ -1577,7 +1577,7 @@ public class DetailActivity extends Activity {
 
     private void loadDetail(final String targetSlug, final String source, final boolean allowFallback) {
         String checkedSource = source;
-        if (!"kkphim".equals(checkedSource) && !"vsmov".equals(checkedSource) && !"nguonc".equals(checkedSource)) {
+        if (!"kkphim".equals(checkedSource) && !"vsmov".equals(checkedSource)) {
             checkedSource = "kkphim";
         }
         final String activeSource = checkedSource;
@@ -1632,13 +1632,25 @@ public class DetailActivity extends Activity {
                         }
                     }
 
-                    thumbUrl = !poster.isEmpty() ? poster : thumb;
-                    String targetBackdrop = !thumb.isEmpty() ? thumb : (!poster.isEmpty() ? poster : thumbUrl);
-                    if (detailBackdrop != null && !targetBackdrop.isEmpty()) {
-                        NetworkUtils.loadImage(targetBackdrop, detailBackdrop, 640, 360);
-                    }
-                    if (detailPoster != null && !thumbUrl.isEmpty()) {
-                        NetworkUtils.loadImage(thumbUrl, detailPoster, 200, 300);
+                    if ("vsmov".equals(activeSource)) {
+                        // VSMOV uses thumb_url for 2:3 portrait poster and poster_url for 16:9 landscape backdrop
+                        thumbUrl = !thumb.isEmpty() ? thumb : poster;
+                        String targetBackdrop = !poster.isEmpty() ? poster : thumbUrl;
+                        if (detailBackdrop != null && !targetBackdrop.isEmpty()) {
+                            NetworkUtils.loadImage(targetBackdrop, detailBackdrop, 640, 360);
+                        }
+                        if (detailPoster != null && !thumbUrl.isEmpty()) {
+                            NetworkUtils.loadImage(thumbUrl, detailPoster, 200, 300);
+                        }
+                    } else {
+                        thumbUrl = !poster.isEmpty() ? poster : thumb;
+                        String targetBackdrop = !thumb.isEmpty() ? thumb : (!poster.isEmpty() ? poster : thumbUrl);
+                        if (detailBackdrop != null && !targetBackdrop.isEmpty()) {
+                            NetworkUtils.loadImage(targetBackdrop, detailBackdrop, 640, 360);
+                        }
+                        if (detailPoster != null && !thumbUrl.isEmpty()) {
+                            NetworkUtils.loadImage(thumbUrl, detailPoster, 200, 300);
+                        }
                     }
 
                     if (episodesSectionHeader != null) {
@@ -2669,6 +2681,7 @@ public class DetailActivity extends Activity {
         intent.putExtra("animeOriginalTitle", originalName);
         intent.putExtra("currentEpisode", currentEpisode);
         intent.putExtra("quality", quality);
+        intent.putExtra("source", currentSource);
 
         intent.putStringArrayListExtra("embeds", embeds);
         intent.putStringArrayListExtra("names", names);
