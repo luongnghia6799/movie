@@ -43,6 +43,18 @@ public class PlayerActivity extends Activity {
     private boolean isControllerVisible = false;
     private androidx.media3.datasource.HttpDataSource.Factory httpDataSourceFactory;
 
+    // Stream auto-recovery state (prevents VSMOV / Cloudflare transient segment drops from killing playback)
+    private static final int MAX_STREAM_RECOVERY_ATTEMPTS = 4;
+    private int streamRecoveryAttempts = 0;
+    private long pendingRecoveryPositionMs = -1L;
+    private Runnable pendingRecoveryRunnable = null;
+    private final Runnable resetRecoveryCountRunnable = new Runnable() {
+        @Override
+        public void run() {
+            streamRecoveryAttempts = 0;
+        }
+    };
+
     // Auto-Skip Intro/Outro Components
     private View skipButtonContainer;
     private TextView btnSkipIntroOutro;
@@ -334,14 +346,9 @@ public class PlayerActivity extends Activity {
             }
         });
 
-        // Configure ExoPlayer with Referer and User-Agent headers to allow playback on protected video streams
-        httpDataSourceFactory = 
-            new androidx.media3.datasource.DefaultHttpDataSource.Factory()
-                .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-                .setConnectTimeoutMs(20000)
-                .setReadTimeoutMs(25000)
-                .setAllowCrossProtocolRedirects(true)
-                .setTransferListener(bandwidthMeter);
+        // Configure ExoPlayer with OkHttp (HTTP/2 + clean connection pooling for Cloudflare/VSMOV)
+        // and fallback to DefaultHttpDataSource if OkHttp SSL setup ever fails.
+        httpDataSourceFactory = createResilientHttpDataSourceFactory(bandwidthMeter);
 
         androidx.media3.datasource.DataSource.Factory dataSourceFactory = new androidx.media3.datasource.DataSource.Factory() {
             @Override
@@ -350,9 +357,36 @@ public class PlayerActivity extends Activity {
             }
         };
 
+        // Resilient HLS/HTTP retry policy: tolerates transient Cloudflare/B2 5xx/429/EOF hiccups
+        // while fast-failing on 403/410 so onPlayerError can refresh expired signed URLs (e.g. VSMOV).
+        androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy loadErrorHandlingPolicy =
+            new androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(6) {
+                @Override
+                public long getRetryDelayMsFor(LoadErrorInfo loadErrorInfo) {
+                    java.io.IOException exception = loadErrorInfo.exception;
+                    if (exception instanceof androidx.media3.common.ParserException
+                            || exception instanceof java.io.FileNotFoundException
+                            || exception instanceof androidx.media3.datasource.HttpDataSource.CleartextNotPermittedException
+                            || exception instanceof androidx.media3.exoplayer.upstream.Loader.UnexpectedLoaderException) {
+                        return androidx.media3.common.C.TIME_UNSET;
+                    }
+                    if (exception instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
+                        int code = ((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) exception).responseCode;
+                        if (code == 403 || code == 410) {
+                            return loadErrorInfo.errorCount <= 1 ? 1000L : androidx.media3.common.C.TIME_UNSET;
+                        }
+                        if (code == 429) {
+                            return Math.min((long) loadErrorInfo.errorCount * 2000L, 8000L);
+                        }
+                    }
+                    return Math.min((long) loadErrorInfo.errorCount * 1500L, 6000L);
+                }
+            };
+
         androidx.media3.exoplayer.source.DefaultMediaSourceFactory mediaSourceFactory =
             new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this)
-                .setDataSourceFactory(dataSourceFactory);
+                .setDataSourceFactory(dataSourceFactory)
+                .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy);
 
         // Configure Renderers with Decoder Fallback to prevent HEVC/4K MediaCodec crashes
         androidx.media3.exoplayer.DefaultRenderersFactory renderersFactory = 
@@ -441,17 +475,21 @@ public class PlayerActivity extends Activity {
                     progressHandler.post(skipCheckerRunnable);
                     progressHandler.removeCallbacks(statsCheckerRunnable);
                     progressHandler.post(statsCheckerRunnable);
+                    // Reset recovery counter after 15s of stable playback so occasional CDN blips stay recoverable
+                    progressHandler.removeCallbacks(resetRecoveryCountRunnable);
+                    progressHandler.postDelayed(resetRecoveryCountRunnable, 15000);
                 } else {
                     progressHandler.removeCallbacks(hideControllerRunnable);
                     progressHandler.removeCallbacks(skipCheckerRunnable);
                     progressHandler.removeCallbacks(statsCheckerRunnable);
+                    progressHandler.removeCallbacks(resetRecoveryCountRunnable);
                 }
             }
 
             @Override
             public void onPlayerError(androidx.media3.common.PlaybackException error) {
                 android.util.Log.e("PlayerActivity", "ExoPlayer Error: " + error.getMessage(), error);
-                loadingLayout.setVisibility(View.GONE);
+                if (isFinishing() || isDestroyed()) return;
 
                 String errStr = (error.getMessage() != null ? error.getMessage() : "") + " " + error.getErrorCodeName();
                 errStr = errStr.toLowerCase();
@@ -460,12 +498,86 @@ public class PlayerActivity extends Activity {
                         || errStr.contains("hevc") || errStr.contains("av1") || errStr.contains("dolby")
                         || errStr.contains("error_code_decoder_init_failed") || errStr.contains("error_code_decoding_failed");
 
+                final long resumePos = (player != null && player.getCurrentPosition() > 0) ? player.getCurrentPosition() : Math.max(0L, pendingRecoveryPositionMs);
+                if (resumePos > 0) {
+                    savePlaybackPosition();
+                }
+
+                // Detect HTTP 403/410 (e.g. expired signedMasterUrl on VSMOV)
+                boolean isExpiredOrAuthError = false;
+                Throwable cause = error.getCause();
+                while (cause != null) {
+                    if (cause instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
+                        int code = ((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) cause).responseCode;
+                        if (code == 403 || code == 410 || code == 401) {
+                            isExpiredOrAuthError = true;
+                        }
+                        break;
+                    }
+                    cause = cause.getCause();
+                }
+
+                // Silent automatic recovery for transient network/CDN/signed-URL errors (e.g. VSMOV Cloudflare/B2)
+                if (!isCodecError && streamRecoveryAttempts < MAX_STREAM_RECOVERY_ATTEMPTS) {
+                    streamRecoveryAttempts++;
+                    final int attempt = streamRecoveryAttempts;
+                    if (pendingRecoveryRunnable != null) {
+                        progressHandler.removeCallbacks(pendingRecoveryRunnable);
+                    }
+
+                    String curEmbed = (embeds != null && currentIndex >= 0 && currentIndex < embeds.size()) ? embeds.get(currentIndex) : "";
+                    boolean isWebEmbed = curEmbed != null && !curEmbed.isEmpty()
+                            && !curEmbed.contains(".m3u8") && !curEmbed.contains(".mp4")
+                            && !curEmbed.contains(".mkv") && !curEmbed.startsWith("magnet:")
+                            && !getIntent().getBooleanExtra("is_torrent", false);
+
+                    final boolean shouldReloadEmbed = isWebEmbed && (isExpiredOrAuthError || attempt >= 3);
+                    long delayMs = shouldReloadEmbed ? 1200L : (1500L * attempt);
+
+                    android.util.Log.w("PlayerActivity", "Auto-recovering playback (attempt " + attempt + "/" + MAX_STREAM_RECOVERY_ATTEMPTS
+                            + ", reloadEmbed=" + shouldReloadEmbed + ", resumePos=" + resumePos + ")");
+                    showAutoSkipNotice(shouldReloadEmbed
+                            ? ("Đang làm mới luồng phát (" + attempt + "/" + MAX_STREAM_RECOVERY_ATTEMPTS + ")...")
+                            : ("Mạng chập chờn, đang kết nối lại (" + attempt + "/" + MAX_STREAM_RECOVERY_ATTEMPTS + ")..."));
+
+                    pendingRecoveryRunnable = new Runnable() {
+                        @Override
+                        public void run() {
+                            if (isFinishing() || isDestroyed() || player == null) return;
+                            if (shouldReloadEmbed) {
+                                pendingRecoveryPositionMs = resumePos;
+                                startEpisode();
+                            } else {
+                                if (resumePos > 0) {
+                                    player.seekTo(resumePos);
+                                }
+                                player.prepare();
+                                player.play();
+                            }
+                        }
+                    };
+                    progressHandler.postDelayed(pendingRecoveryRunnable, delayMs);
+                    return;
+                }
+
+                loadingLayout.setVisibility(View.GONE);
+
                 android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(PlayerActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
                 builder.setTitle("KHÔNG THỂ PHÁT BẢN NÀY");
                 if (isCodecError) {
                     builder.setMessage("Chip giải mã của TV không hỗ trợ codec/định dạng của bản phim này (ví dụ: AV1, 4K Dolby Vision, TrueHD, DTS).\n\nBạn hãy quay lại chọn bản 1080p hoặc H.264 (x264) để xem mượt mà!");
                 } else {
-                    builder.setMessage("Không thể phát luồng video từ nguồn này (" + error.getMessage() + ").\n\nVui lòng quay lại chọn bản phát hoặc server khác!");
+                    builder.setMessage("Không thể phát luồng video từ nguồn này (" + error.getMessage() + ").\n\nBạn có thể thử phát lại hoặc quay lại chọn server khác!");
+                }
+                if (!isCodecError) {
+                    builder.setNeutralButton("Thử phát lại", new android.content.DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(android.content.DialogInterface dialog, int which) {
+                            streamRecoveryAttempts = 0;
+                            pendingRecoveryPositionMs = resumePos;
+                            startEpisode();
+                        }
+                    });
                 }
                 builder.setPositiveButton("Quay lại chọn bản khác", new android.content.DialogInterface.OnClickListener() {
                     @Override
@@ -477,7 +589,7 @@ public class PlayerActivity extends Activity {
                 try {
                     builder.show();
                 } catch (Exception e) {
-                    Toast.makeText(PlayerActivity.this, "Lỗi giải mã! Vui lòng chọn bản 1080p hoặc H.264 khác.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(PlayerActivity.this, "Lỗi phát video! Vui lòng thử lại hoặc chọn nguồn khác.", Toast.LENGTH_LONG).show();
                 }
             }
         });
@@ -1572,6 +1684,14 @@ public class PlayerActivity extends Activity {
         }
 
         progressHandler.removeCallbacks(saveProgressRunnable);
+        progressHandler.removeCallbacks(resetRecoveryCountRunnable);
+        if (pendingRecoveryRunnable != null) {
+            progressHandler.removeCallbacks(pendingRecoveryRunnable);
+            pendingRecoveryRunnable = null;
+        }
+        if (pendingRecoveryPositionMs < 0L) {
+            streamRecoveryAttempts = 0;
+        }
         final int sessionId = ++episodeSessionId;
         isM3u8Captured = false;
         currentVideoUrl = "";
@@ -1831,11 +1951,16 @@ public class PlayerActivity extends Activity {
         playerView.setVisibility(View.VISIBLE);
         applySubtitlesToPlayer(false); // Clean initial start, do not inherit old position!
 
-        // Restore saved position specifically for this episode (remote cast > cloud-synced history > local prefs)
+        // Restore saved position specifically for this episode (recovery > remote cast > cloud-synced history > local prefs)
         String animeSlug = getIntent().getStringExtra("animeSlug");
         long savedPos = 0;
+        boolean resumedFromRecovery = false;
         long remoteStartPosMs = (!hasConsumedRemoteStartPos) ? getIntent().getLongExtra("remoteStartPosMs", 0L) : 0L;
-        if (remoteStartPosMs > 0L) {
+        if (pendingRecoveryPositionMs > 0L) {
+            savedPos = pendingRecoveryPositionMs;
+            pendingRecoveryPositionMs = -1L;
+            resumedFromRecovery = true;
+        } else if (remoteStartPosMs > 0L) {
             hasConsumedRemoteStartPos = true;
             savedPos = remoteStartPosMs;
         } else if (animeSlug != null && !animeSlug.isEmpty()) {
@@ -1848,7 +1973,9 @@ public class PlayerActivity extends Activity {
 
         if (savedPos > 0) {
             player.seekTo(savedPos);
-            showAutoSkipNotice("Tiếp tục xem từ " + formatTime(savedPos));
+            showAutoSkipNotice(resumedFromRecovery
+                    ? ("Đã kết nối lại tại " + formatTime(savedPos))
+                    : ("Tiếp tục xem từ " + formatTime(savedPos)));
         } else {
             player.seekTo(0);
         }
@@ -2984,6 +3111,11 @@ public class PlayerActivity extends Activity {
         progressHandler.removeCallbacks(skipCheckerRunnable);
         progressHandler.removeCallbacks(statsCheckerRunnable);
         progressHandler.removeCallbacks(hideSeekIndicatorRunnable);
+        progressHandler.removeCallbacks(resetRecoveryCountRunnable);
+        if (pendingRecoveryRunnable != null) {
+            progressHandler.removeCallbacks(pendingRecoveryRunnable);
+            pendingRecoveryRunnable = null;
+        }
         savePlaybackPosition();
         if (player != null) {
             player.pause();
@@ -3015,6 +3147,11 @@ public class PlayerActivity extends Activity {
         progressHandler.removeCallbacks(skipCheckerRunnable);
         progressHandler.removeCallbacks(statsCheckerRunnable);
         progressHandler.removeCallbacks(hideSeekIndicatorRunnable);
+        progressHandler.removeCallbacks(resetRecoveryCountRunnable);
+        if (pendingRecoveryRunnable != null) {
+            progressHandler.removeCallbacks(pendingRecoveryRunnable);
+            pendingRecoveryRunnable = null;
+        }
         if (player != null) {
             player.release();
             player = null;
@@ -3274,22 +3411,78 @@ public class PlayerActivity extends Activity {
         String script = "(function() {" +
             "if (window.hasInjectedCapture) return;" +
             "window.hasInjectedCapture = true;" +
-            "console.log('Injecting capture script');" +
+            "console.log('Injecting capture script v2');" +
+            "function reportPlaylist(text, baseUrl) {" +
+            "  try {" +
+            "    if (typeof text === 'string' && text.indexOf('#EXTM3U') !== -1) {" +
+            "      var safeBase = (baseUrl && baseUrl.indexOf('http') === 0) ? baseUrl : window.location.href;" +
+            "      window.JSInterface.onPlaylistCaptured(text, safeBase);" +
+            "    }" +
+            "  } catch(e) {}" +
+            "}" +
+            "function tryDecodeBuffer(buf, baseUrl) {" +
+            "  try {" +
+            "    if (!buf) return;" +
+            "    var bytes = buf instanceof Uint8Array ? buf : (buf instanceof ArrayBuffer ? new Uint8Array(buf) : (buf.buffer ? new Uint8Array(buf.buffer, buf.byteOffset || 0, buf.byteLength || buf.length) : null));" +
+            "    if (!bytes || bytes.length < 7) return;" +
+            "    if (bytes[0]===0x23 && bytes[1]===0x45 && bytes[2]===0x58 && bytes[3]===0x54 && bytes[4]===0x4D && bytes[5]===0x33 && bytes[6]===0x55) {" +
+            "      var txt = new TextDecoder('utf-8').decode(bytes);" +
+            "      reportPlaylist(txt, baseUrl);" +
+            "    }" +
+            "  } catch(e) {}" +
+            "}" +
+            "try {" +
+            "  var origDecode = TextDecoder.prototype.decode;" +
+            "  TextDecoder.prototype.decode = function() {" +
+            "    var res = origDecode.apply(this, arguments);" +
+            "    if (typeof res === 'string' && res.indexOf('#EXTM3U') !== -1) {" +
+            "      reportPlaylist(res, window.location.href);" +
+            "    }" +
+            "    return res;" +
+            "  };" +
+            "} catch(e) { console.error('Failed to hook TextDecoder', e); }" +
+            "try {" +
+            "  if (window.crypto && window.crypto.subtle && window.crypto.subtle.decrypt) {" +
+            "    var origDecrypt = window.crypto.subtle.decrypt.bind(window.crypto.subtle);" +
+            "    window.crypto.subtle.decrypt = function() {" +
+            "      return origDecrypt.apply(window.crypto.subtle, arguments).then(function(buf) {" +
+            "        tryDecodeBuffer(buf, window.location.href);" +
+            "        return buf;" +
+            "      });" +
+            "    };" +
+            "  }" +
+            "} catch(e) { console.error('Failed to hook subtle.decrypt', e); }" +
             "try {" +
             "  var oldCreate = URL.createObjectURL;" +
             "  URL.createObjectURL = function(blob) {" +
             "    var url = oldCreate.apply(this, arguments);" +
-            "    var reader = new FileReader();" +
-            "    reader.onload = function() {" +
-            "      var text = reader.result;" +
-            "      if (text && text.indexOf('#EXTM3U') !== -1) {" +
-            "        window.JSInterface.onPlaylistCaptured(text, url);" +
-            "      }" +
-            "    };" +
-            "    reader.readAsText(blob);" +
+            "    try {" +
+            "      var reader = new FileReader();" +
+            "      reader.onload = function() {" +
+            "        reportPlaylist(reader.result, window.location.href);" +
+            "      };" +
+            "      reader.readAsText(blob);" +
+            "    } catch(e2) {}" +
             "    return url;" +
             "  };" +
             "} catch(e) { console.error('Failed to hook createObjectURL', e); }" +
+            "try {" +
+            "  if (window.fetch) {" +
+            "    var origFetch = window.fetch;" +
+            "    window.fetch = function(input) {" +
+            "      var reqUrl = (typeof input === 'string') ? input : (input && input.url ? input.url : window.location.href);" +
+            "      return origFetch.apply(this, arguments).then(function(resp) {" +
+            "        try {" +
+            "          var ct = (resp.headers && resp.headers.get('content-type')) || '';" +
+            "          if (ct.indexOf('mpegurl') !== -1 || ct.indexOf('text') !== -1 || ct.indexOf('octet') !== -1 || reqUrl.indexOf('.m3u8') !== -1) {" +
+            "            resp.clone().text().then(function(t) { reportPlaylist(t, reqUrl); }).catch(function(){});" +
+            "          }" +
+            "        } catch(e3) {}" +
+            "        return resp;" +
+            "      });" +
+            "    };" +
+            "  }" +
+            "} catch(e) { console.error('Failed to hook fetch', e); }" +
             "try {" +
             "  var oldOpen = XMLHttpRequest.prototype.open;" +
             "  XMLHttpRequest.prototype.open = function(method, url) {" +
@@ -3303,9 +3496,10 @@ public class PlayerActivity extends Activity {
             "    this.onreadystatechange = function() {" +
             "      if (self.readyState === 4) {" +
             "        try {" +
-            "          var text = self.responseText;" +
-            "          if (text && text.indexOf('#EXTM3U') !== -1) {" +
-            "            window.JSInterface.onPlaylistCaptured(text, self._url);" +
+            "          if (!self.responseType || self.responseType === 'text') {" +
+            "            reportPlaylist(self.responseText, self._url);" +
+            "          } else if (self.responseType === 'arraybuffer' && self.response) {" +
+            "            tryDecodeBuffer(self.response, self._url);" +
             "          }" +
             "        } catch(e) {}" +
             "      }" +
@@ -3319,7 +3513,14 @@ public class PlayerActivity extends Activity {
     }
 
     private void processAndPlayPlaylist(String playlistText, String baseUrl) {
-        if (isM3u8Captured) return;
+        if (isM3u8Captured || playlistText == null || !playlistText.contains("#EXTM3U")) return;
+        // For encrypted embed hosts like streamc.xyz, skip master playlists whose variant URLs are still encrypted
+        // and wait for the decrypted media playlist (#EXTINF).
+        boolean isMasterOnly = playlistText.contains("#EXT-X-STREAM-INF") && !playlistText.contains("#EXTINF");
+        if (isMasterOnly && baseUrl != null && baseUrl.toLowerCase().contains("streamc")) {
+            android.util.Log.d("PlayerActivity", "Skipping encrypted streamc master playlist, waiting for media playlist...");
+            return;
+        }
         isM3u8Captured = true;
 
         // Convert relative URLs inside playlist to absolute URLs
@@ -3331,6 +3532,16 @@ public class PlayerActivity extends Activity {
                 if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
                     trimmed = resolveRelativeUrl(baseUrl, trimmed);
                 }
+            } else if (trimmed.startsWith("#EXT-X-KEY") && trimmed.contains("URI=\"")) {
+                int uriStart = trimmed.indexOf("URI=\"") + 5;
+                int uriEnd = trimmed.indexOf("\"", uriStart);
+                if (uriEnd > uriStart) {
+                    String keyUri = trimmed.substring(uriStart, uriEnd);
+                    if (!keyUri.startsWith("http://") && !keyUri.startsWith("https://")) {
+                        String absKeyUri = resolveRelativeUrl(baseUrl, keyUri);
+                        trimmed = trimmed.substring(0, uriStart) + absKeyUri + trimmed.substring(uriEnd);
+                    }
+                }
             }
             newPlaylist.append(trimmed).append("\n");
         }
@@ -3339,7 +3550,7 @@ public class PlayerActivity extends Activity {
         java.io.File cacheFile = new java.io.File(getCacheDir(), "stream.m3u8");
         try (java.io.FileWriter writer = new java.io.FileWriter(cacheFile)) {
             writer.write(newPlaylist.toString());
-            android.util.Log.d("PlayerActivity", "Saved playlist to: " + cacheFile.getAbsolutePath());
+            android.util.Log.d("PlayerActivity", "Saved playlist to: " + cacheFile.getAbsolutePath() + " (len=" + newPlaylist.length() + ")");
             playVideoStream(Uri.fromFile(cacheFile).toString());
         } catch (Exception e) {
             e.printStackTrace();
@@ -3354,6 +3565,54 @@ public class PlayerActivity extends Activity {
             return absolute.toString();
         } catch (Exception e) {
             return relativePath;
+        }
+    }
+
+    private androidx.media3.datasource.HttpDataSource.Factory createResilientHttpDataSourceFactory(
+            androidx.media3.exoplayer.upstream.DefaultBandwidthMeter transferListener) {
+        final String ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+        try {
+            javax.net.ssl.X509TrustManager trustAllManager = new javax.net.ssl.X509TrustManager() {
+                @Override
+                public java.security.cert.X509Certificate[] getAcceptedIssuers() {
+                    return new java.security.cert.X509Certificate[0];
+                }
+                @Override
+                public void checkClientTrusted(java.security.cert.X509Certificate[] certs, String authType) {}
+                @Override
+                public void checkServerTrusted(java.security.cert.X509Certificate[] certs, String authType) {}
+            };
+            javax.net.ssl.SSLContext sslContext = javax.net.ssl.SSLContext.getInstance("TLS");
+            sslContext.init(null, new javax.net.ssl.TrustManager[]{ trustAllManager }, new java.security.SecureRandom());
+
+            okhttp3.OkHttpClient okHttpClient = new okhttp3.OkHttpClient.Builder()
+                .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+                .writeTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                .retryOnConnectionFailure(true)
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .connectionPool(new okhttp3.ConnectionPool(4, 30, java.util.concurrent.TimeUnit.SECONDS))
+                .sslSocketFactory(sslContext.getSocketFactory(), trustAllManager)
+                .hostnameVerifier(new javax.net.ssl.HostnameVerifier() {
+                    @Override
+                    public boolean verify(String hostname, javax.net.ssl.SSLSession session) {
+                        return true;
+                    }
+                })
+                .build();
+
+            return new androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(okHttpClient)
+                .setUserAgent(ua)
+                .setTransferListener(transferListener);
+        } catch (Throwable t) {
+            android.util.Log.w("PlayerActivity", "OkHttpDataSource init failed, falling back to DefaultHttpDataSource: " + t.getMessage());
+            return new androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                .setUserAgent(ua)
+                .setConnectTimeoutMs(20000)
+                .setReadTimeoutMs(25000)
+                .setAllowCrossProtocolRedirects(true)
+                .setTransferListener(transferListener);
         }
     }
 

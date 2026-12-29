@@ -152,7 +152,7 @@ public class DetailActivity extends Activity {
         btnSourceOPhim = findViewById(R.id.btnSourceOPhim);
         btnSourceVSMOV = findViewById(R.id.btnSourceVSMOV);
 
-        if (btnSourceNguonC != null) btnSourceNguonC.setVisibility(View.GONE);
+        if (btnSourceNguonC != null) btnSourceNguonC.setVisibility(View.VISIBLE);
         if (btnSourceKKPhim != null) btnSourceKKPhim.setVisibility(View.VISIBLE);
         if (btnSourceOPhim != null) btnSourceOPhim.setVisibility(View.GONE);
         if (btnSourceVSMOV != null) btnSourceVSMOV.setVisibility(View.VISIBLE);
@@ -224,7 +224,7 @@ public class DetailActivity extends Activity {
         if (currentSource == null || currentSource.isEmpty()) {
             currentSource = prefs.getString("api_source", "kkphim");
         }
-        if (!"kkphim".equals(currentSource) && !"vsmov".equals(currentSource)) {
+        if (!"kkphim".equals(currentSource) && !"vsmov".equals(currentSource) && !"nguonc".equals(currentSource)) {
             currentSource = "kkphim";
         }
         if (slug != null) {
@@ -1577,7 +1577,7 @@ public class DetailActivity extends Activity {
 
     private void loadDetail(final String targetSlug, final String source, final boolean allowFallback) {
         String checkedSource = source;
-        if (!"kkphim".equals(checkedSource) && !"vsmov".equals(checkedSource)) {
+        if (!"kkphim".equals(checkedSource) && !"vsmov".equals(checkedSource) && !"nguonc".equals(checkedSource)) {
             checkedSource = "kkphim";
         }
         final String activeSource = checkedSource;

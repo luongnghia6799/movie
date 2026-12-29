@@ -363,7 +363,6 @@
                         android:textAllCaps="false"
                         android:background="@drawable/btn_editorial_tab"
                         android:focusable="true"
-                        android:visibility="gone"
                         android:paddingStart="18dp"
                         android:paddingEnd="18dp" />
                 </LinearLayout>

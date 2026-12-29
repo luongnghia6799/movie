@@ -359,7 +359,7 @@ public class MainActivity extends Activity {
         appBackgroundImageView = findViewById(R.id.appBackgroundImageView);
         setupLazyScrollListeners();
 
-        if (btnNavSourceNguonC != null) btnNavSourceNguonC.setVisibility(View.GONE);
+        if (btnNavSourceNguonC != null) btnNavSourceNguonC.setVisibility(View.VISIBLE);
         if (btnNavSourceKKPhim != null) btnNavSourceKKPhim.setVisibility(View.VISIBLE);
         if (btnNavSourceOPhim != null) btnNavSourceOPhim.setVisibility(View.GONE);
         if (btnNavSourceVSMOV != null) btnNavSourceVSMOV.setVisibility(View.VISIBLE);
@@ -657,7 +657,7 @@ public class MainActivity extends Activity {
         updateModeUI();
         if (prefs.contains("api_source")) {
             homeSource = prefs.getString("api_source", "kkphim");
-            if ("ophim".equals(homeSource) || "nguonc".equals(homeSource)) {
+            if ("ophim".equals(homeSource)) {
                 homeSource = "kkphim";
                 prefs.edit().putString("api_source", "kkphim").apply();
             }
@@ -1769,7 +1769,7 @@ public class MainActivity extends Activity {
     private boolean belongsToCurrentSource(JSONObject item) {
         if (item == null || isTorrentMovie(item)) return false;
         String src = resolveEffectiveSource(item);
-        if (src.isEmpty() || "ophim".equals(src) || "nguonc".equals(src)) {
+        if (src.isEmpty() || "ophim".equals(src)) {
             return false;
         }
         return homeSource != null && homeSource.equalsIgnoreCase(src);
@@ -2108,7 +2108,7 @@ public class MainActivity extends Activity {
                 if (btnNavSourceKKPhim != null) btnNavSourceKKPhim.setVisibility(View.VISIBLE);
                 if (btnNavSourceOPhim != null) btnNavSourceOPhim.setVisibility(View.GONE);
                 if (btnNavSourceVSMOV != null) btnNavSourceVSMOV.setVisibility(View.VISIBLE);
-                if (btnNavSourceNguonC != null) btnNavSourceNguonC.setVisibility(View.GONE);
+                if (btnNavSourceNguonC != null) btnNavSourceNguonC.setVisibility(View.VISIBLE);
             }
         }
         if (btnTabDiscover != null) {
@@ -2120,8 +2120,8 @@ public class MainActivity extends Activity {
 
     private void showSourceSelectionDialog() {
         if (isFinishing() || isDestroyed()) return;
-        final String[] sources = {"KKPhim (Phong phú)", "VSMOV (Nguồn 4K/Bilingual)"};
-        final String[] sourceKeys = {"kkphim", "vsmov"};
+        final String[] sources = {"KKPhim (Phong phú)", "VSMOV (Nguồn 4K/Bilingual)", "Nguồn C (Nhanh/Ổn định)"};
+        final String[] sourceKeys = {"kkphim", "vsmov", "nguonc"};
         
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
         builder.setTitle("CHỌN NGUỒN PHIM CHÍNH")
@@ -2820,9 +2820,6 @@ public class MainActivity extends Activity {
                 final String thumbUrl = item.optString("thumb_url", item.optString("poster_url", ""));
                 String itemSource = resolveEffectiveSource(item);
                 if (itemSource.isEmpty()) itemSource = homeSource;
-                if ("nguonc".equals(itemSource)) {
-                    itemSource = homeSource;
-                }
                 final String source = itemSource;
 
                 // Inflate native movie card
