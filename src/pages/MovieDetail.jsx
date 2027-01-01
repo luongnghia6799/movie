@@ -783,7 +783,7 @@ const MovieDetail = ({ watchlist = [], watchHistory = [], toggleWatchlist, onWat
                   </div>
                 </div>
                 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                <div className="player-strip-actions">
                   {details.servers[activeServerIdx]?.episodes[activeEpisodeIdx]?.linkM3u8 && (
                     <div className="source-segmented-control" role="group" aria-label="Chế độ trình phát">
                       <button

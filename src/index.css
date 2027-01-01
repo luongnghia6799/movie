@@ -3203,6 +3203,13 @@ html.theme-switching *::after {
   border-bottom: 1px solid var(--border-color);
 }
 
+.player-strip-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
 .strip-title {
   font-family: var(--font-display);
   font-size: clamp(1.5rem, 2.8vw, 2.2rem);
@@ -7389,14 +7396,14 @@ body.is-watching-video::before {
   .cinema-header.scrolled,
   .cinema-header.solid,
   .mobile-bottom-dock {
-    background: rgba(11, 10, 9, 0.96) !important;
+    background: #0b0a09 !important;
   }
 
   :root[data-theme='light'] .cinema-header,
   :root[data-theme='light'] .cinema-header.scrolled,
   :root[data-theme='light'] .cinema-header.solid,
   :root[data-theme='light'] .mobile-bottom-dock {
-    background: rgba(246, 240, 230, 0.97) !important;
+    background: #f6f0e6 !important;
   }
 
   .metadata-card-premium.in-hero {
@@ -7482,9 +7489,9 @@ body.is-watching-video::before {
     left: 0;
     right: 0;
     height: calc(60px + env(safe-area-inset-bottom, 0px));
-    z-index: 1000;
-    background: var(--glass-bg);
-    border-top: 1px solid var(--border-color);
+    z-index: 1200;
+    background: #0b0a09;
+    border-top: 1px solid rgba(212, 168, 83, 0.16);
     padding: 0 0.25rem env(safe-area-inset-bottom, 0px);
     align-items: stretch;
     justify-content: space-around;
@@ -7504,7 +7511,7 @@ body.is-watching-video::before {
     background: transparent;
     border: none;
     color: var(--text-muted);
-    font-size: 0.6rem;
+    font-size: 0.58rem;
     font-weight: 600;
     letter-spacing: 0.01em;
     white-space: nowrap;
@@ -7529,12 +7536,12 @@ body.is-watching-video::before {
   }
 
   .main-content {
-    padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
 
   .scroll-progress-btn {
     right: 14px;
-    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -7546,36 +7553,141 @@ body.is-watching-video::before {
   }
 
   .cinema-header {
-    background: rgba(11, 10, 9, 0.94);
-    border-bottom-color: var(--border-color);
+    z-index: 1200;
+    gap: 0.5rem;
+    background: #0b0a09;
+    border-bottom-color: rgba(212, 168, 83, 0.14);
   }
 
   :root[data-theme='light'] .cinema-header {
-    background: rgba(246, 240, 230, 0.96);
+    background: #f6f0e6;
+  }
+
+  .cinema-header-left {
+    gap: 0.5rem;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+
+  .cinema-brand {
+    gap: 0.45rem;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .cinema-brand-logo {
     width: 28px;
     height: 28px;
+    flex-shrink: 0;
   }
 
   .cinema-brand-name {
-    font-size: 1.02rem;
-    letter-spacing: 0.12em;
+    font-size: 0.92rem;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .cinema-header-right {
-    gap: 0.45rem;
+    gap: 0.35rem;
+    flex-shrink: 0;
   }
 
   .cinema-search-trigger,
   .cinema-icon-btn {
     width: 34px;
     height: 34px;
+    flex-shrink: 0;
   }
 
   .page-wrapper {
-    padding-top: calc(var(--header-height) + env(safe-area-inset-top, 0px) + 1.15rem);
+    padding-top: calc(var(--header-height) + env(safe-area-inset-top, 0px) + 0.5rem);
+  }
+
+  /* Flush, true 16:9 mobile player (removes giant black letterbox bars from min-height: 360px) */
+  .detail-player-section-wrapper {
+    padding: 0 0 1.25rem;
+  }
+
+  .player-container,
+  .detail-video-player-container {
+    min-height: 0 !important;
+    max-height: none;
+    aspect-ratio: 16 / 9;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+    border-radius: 0;
+  }
+
+  .player-movie-info-strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.9rem;
+    padding: 1rem var(--page-gutter) 1.15rem;
+  }
+
+  .strip-title {
+    font-size: 1.35rem;
+    line-height: 1.22;
+    margin-bottom: 0.4rem;
+  }
+
+  .strip-meta {
+    gap: 0.45rem;
+    font-size: 0.78rem;
+  }
+
+  .player-strip-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+    width: 100%;
+  }
+
+  .player-strip-actions .source-segmented-control {
+    grid-column: 1 / -1;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .player-strip-actions .source-seg-btn {
+    justify-content: center;
+    text-align: center;
+    padding: 0.5rem 0.65rem;
+  }
+
+  .player-strip-actions .detail-btn-watchlist {
+    width: 100%;
+    min-height: 40px;
+    padding: 0.5rem 0.65rem;
+    font-size: 0.74rem;
+    justify-content: center;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .player-strip-actions > :only-child,
+  .player-strip-actions > :last-child:nth-child(even) {
+    grid-column: auto;
+  }
+
+  .player-strip-actions > a.detail-btn-watchlist:first-child:nth-last-child(1),
+  .player-strip-actions > button.detail-btn-watchlist:first-child:nth-last-child(1) {
+    grid-column: 1 / -1;
+  }
+
+  .detail-page-body-grid {
+    padding: 1.25rem var(--page-gutter) 1.5rem;
+    gap: 1.25rem;
+  }
+
+  .episodes-panel-header {
+    padding: 1.15rem 1rem 1rem;
+    gap: 0.85rem;
   }
 
   /* Compact, non-jumping Home Hero on iPhone */
